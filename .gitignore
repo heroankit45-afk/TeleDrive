@@ -9,3 +9,6 @@ build/
 .cxx
 local.properties
 .kotlin
+
+# Downloaded audit input (Dropbox share link)
+dropbox/
