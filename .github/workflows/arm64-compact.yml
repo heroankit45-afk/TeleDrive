@@ -1,6 +1,8 @@
 name: Compact ARM64 APK
 
 on:
+  push:
+    branches: ["arena/5fdd45c6-teledrive"]
   workflow_dispatch:
 
 permissions:
