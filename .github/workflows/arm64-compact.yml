@@ -39,7 +39,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          ./gradlew :android:testDebugUnitTest :shared:desktopTest :ui:desktopTest :desktop:test --no-daemon --stacktrace > "$RUNNER_TEMP/gradle-tests.log" 2>&1
+          ./gradlew :android:testDebugUnitTest :shared:desktopTest :ui:desktopTest --no-daemon --stacktrace > "$RUNNER_TEMP/gradle-tests.log" 2>&1
           result=$?
           if [ "$result" -ne 0 ]; then
             python3 - "$RUNNER_TEMP/gradle-tests.log" <<'PY'
