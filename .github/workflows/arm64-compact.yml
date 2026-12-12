@@ -1,4 +1,4 @@
-name: Compact ARM64 APK
+name: Kumkum 1.9.1 ARM64 release APK
 
 on:
   workflow_dispatch:
@@ -6,9 +6,13 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: kumkum-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android:
-    name: Test and build arm64-v8a review APK
+    name: Test, build and verify Kumkum arm64-v8a APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,93 +24,85 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Unit tests
+      - name: Extract the patched Kumkum source
         shell: bash
         run: |
-          set +e
-          ./gradlew :android:testDebugUnitTest :shared:desktopTest :ui:desktopTest :desktop:test --no-daemon --stacktrace > "$RUNNER_TEMP/gradle-tests.log" 2>&1
-          result=$?
-          if [ "$result" -ne 0 ]; then
-            python3 - "$RUNNER_TEMP/gradle-tests.log" <<'PY'
-          import os, re, sys
-          lines = open(sys.argv[1], errors="replace").read().splitlines()
-          selected = [line.strip() for line in lines if re.search(
-              r"FAILURE:|What went wrong:|Execution failed for task|Caused by:|^> |^e: |error:|FAILED|failed", line, re.I
-          )]
-          if not selected:
-              selected = lines[-80:]
-          excerpt = "\\n".join(selected[-50:])
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              summary.write("```text\\n" + excerpt + "\\n```\\n")
-          escaped = excerpt.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
-          print(f"::error::{escaped}")
-          PY
-          fi
-          exit "$result"
+          set -euo pipefail
+          unzip -q kumkum-input/Kumkum-Patched-Source-1.9.1.zip -d "$RUNNER_TEMP/kumkum-src"
+          test -f "$RUNNER_TEMP/kumkum-src/Kumkum/gradlew"
+          cp -a "$RUNNER_TEMP/kumkum-src/Kumkum/." "$GITHUB_WORKSPACE/"
+          chmod +x ./gradlew
 
-      - name: Build FFmpeg audio decoder
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests
+        shell: bash
+        run: ./gradlew :android:testDebugUnitTest :shared:desktopTest :ui:desktopTest :desktop:test --no-daemon
+
+      - name: Build optional FFmpeg decoder
         uses: ./.github/actions/build-ffmpeg-decoder
 
-      - name: Assemble compact arm64-v8a review APK
+      - name: Create a temporary release signing key
         shell: bash
-        run: ./gradlew :android:assembleReview -PwithFfmpegDecoder -Pabi=arm64-v8a --no-daemon
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -noprompt -v \
+            -keystore "$RUNNER_TEMP/kumkum-release.p12" \
+            -storetype PKCS12 -storepass temp-build-password \
+            -alias kumkum-temporary -keypass temp-build-password \
+            -keyalg RSA -keysize 2048 -validity 3650 \
+            -dname "CN=Kumkum temporary build, OU=Local release, O=TeleDrive, C=IN"
 
+      - name: Assemble compressed arm64-v8a release APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/kumkum-release.p12
+          KEYSTORE_PASSWORD: temp-build-password
+          KEY_ALIAS: kumkum-temporary
+          KEY_PASSWORD: temp-build-password
+        shell: bash
+        run: ./gradlew :android:assembleRelease -PonlyAbi=arm64-v8a -PwithFfmpegDecoder -PcompressNativeLibs --no-daemon
 
-      - name: Verify APK ABI and signature
+      - name: Verify ABI, compression and signature
         shell: bash
         run: |
           set -euo pipefail
           version=$(grep -oP '^appVersion = "\K[^"]+' gradle/libs.versions.toml)
-          apk=$(find android/build/outputs/apk/review -name "*-${version}-arm64-v8a-review.apk" -print -quit)
-          if [ -z "$apk" ]; then
-            echo "No arm64-v8a review APK was produced"
-            find android/build/outputs/apk -type f -maxdepth 4 || true
-            exit 1
-          fi
-          entries=$(unzip -Z1 "$apk")
-          echo "$entries" | grep -q '^lib/arm64-v8a/'
-          if echo "$entries" | grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/'; then
-            echo "APK contains a non-arm64 native library"
-            exit 1
-          fi
+          apk=$(find android/build/outputs/apk/release -name "*${version}-arm64-v8a-release.apk" -print -quit)
+          test -n "$apk"
           python3 - "$apk" <<'PY'
           import sys, zipfile
-          with zipfile.ZipFile(sys.argv[1]) as apk_zip:
-              libs = [item for item in apk_zip.infolist()
-                      if item.filename.startswith("lib/") and item.filename.endswith(".so")]
-              uncompressed = [item.filename for item in libs if item.compress_type == zipfile.ZIP_STORED]
-              for item in libs:
-                  print(f"{item.filename}: {item.compress_size} / {item.file_size} bytes")
-              if uncompressed:
-                  raise SystemExit("Expected compressed native libraries; found stored entries: " + ", ".join(uncompressed))
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              libs = [x for x in z.infolist() if x.filename.startswith("lib/") and x.filename.endswith(".so")]
+              assert libs, "APK contains no native libraries"
+              assert any(x.filename.startswith("lib/arm64-v8a/") for x in libs), "missing arm64-v8a libraries"
+              assert not any(x.filename.startswith(("lib/armeabi-v7a/", "lib/x86/", "lib/x86_64/")) for x in libs), "unexpected ABI"
+              assert not any(x.compress_type == zipfile.ZIP_STORED for x in libs), "native libraries are not compressed"
+              for x in libs:
+                  print(f"{x.filename}: {x.compress_size:,}/{x.file_size:,} bytes")
           PY
           signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
-          test -n "$signer"
           "$signer" verify --verbose "$apk"
           sha256sum "$apk"
           du -h "$apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: teledrive-arm64-v8a-review
-          path: android/build/outputs/apk/review/*-arm64-v8a-review.apk
+          name: Kumkum-1.9.1-arm64-v8a-release
+          path: android/build/outputs/apk/release/*-arm64-v8a-release.apk
           if-no-files-found: error
           retention-days: 14
 
-      # Temporary bridge for environments that cannot fetch GitHub Actions artifacts.
-      # The generated APK is removed from the branch after it has been copied to Dropbox.
-      - name: Publish APK temporarily for Dropbox transfer
+      # Temporary bridge to copy the verified APK into Dropbox from this sandbox.
+      - name: Stage verified APK for Dropbox transfer
         shell: bash
         run: |
           set -euo pipefail
-          version=$(sed -n 's/^appVersion = "\(.*\)"/\1/p' gradle/libs.versions.toml)
-          apk=$(find android/build/outputs/apk/review -name "*-${version}-arm64-v8a-review.apk" -print -quit)
-          mkdir -p apk
-          cp "$apk" "apk/TeleDrive-${version}-arm64-v8a-review.apk"
+          version=$(grep -oP '^appVersion = "\K[^"]+' gradle/libs.versions.toml)
+          apk=$(find android/build/outputs/apk/release -name "*${version}-arm64-v8a-release.apk" -print -quit)
+          mkdir -p Kumkum-Delivery-Artifact
+          cp "$apk" "Kumkum-Delivery-Artifact/Kumkum-${version}-arm64-v8a-release.apk"
           git config user.name "github-actions[bot]"
           git config user.email "41898237+github-actions[bot]@users.noreply.github.com"
-          git add "apk/TeleDrive-${version}-arm64-v8a-review.apk"
-          git commit -m "artifact: publish arm64 review APK for Dropbox transfer"
+          git add -f "Kumkum-Delivery-Artifact/Kumkum-${version}-arm64-v8a-release.apk"
+          git commit -m "artifact: stage Kumkum arm64 release APK for Dropbox"
           git push origin "HEAD:${GITHUB_REF_NAME}"
