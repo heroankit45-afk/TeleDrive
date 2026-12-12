@@ -46,9 +46,25 @@ jobs:
           if [ "$result" -ne 0 ]; then
             python3 - "$RUNNER_TEMP/gradle-tests.log" <<'PY'
           import os, re, sys
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
           lines = open(sys.argv[1], errors="replace").read().splitlines()
-          selected = lines[-120:]
-          excerpt = "\\n".join(selected)[-12000:]
+          selected = lines[-100:]
+          failures = []
+          for report in Path(".").glob("**/build/test-results/**/*.xml"):
+              try:
+                  root = ET.parse(report).getroot()
+              except ET.ParseError:
+                  continue
+              for case in root.iter("testcase"):
+                  for failure in list(case):
+                      if failure.tag in ("failure", "error"):
+                          detail = (failure.get("message", "") + "\\n" + (failure.text or "")).strip()
+                          failures.append(f"{case.get('classname')}.{case.get('name')}: {detail[:1800]}")
+          excerpt = "\\n".join(selected)
+          if failures:
+              excerpt += "\\nTest failure reports:\\n" + "\\n".join(failures[:20])
+          excerpt = excerpt[-12000:]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               summary.write("```text\\n" + excerpt + "\\n```\\n")
           escaped = excerpt.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
