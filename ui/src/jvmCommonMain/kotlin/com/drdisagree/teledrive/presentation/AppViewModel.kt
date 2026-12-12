@@ -103,7 +103,13 @@ class AppViewModel(
             val started = telegramAuthRepository.startFromStoredCredentials()
             if (started is AppResult.Failure) _sessionBroken.value = true
         }
-        checkForUpdate()
+        settingsRepository.preferences
+            .map { it.inAppUpdatesEnabled }
+            .distinctUntilChanged()
+            .onEach { enabled ->
+                if (enabled) checkForUpdate() else _pendingUpdate.value = null
+            }
+            .launchIn(viewModelScope)
         telegramAuthRepository.sessionRevoked
             .onEach { if (uiState.value.onboardingComplete) _sessionRevoked.value = true }
             .launchIn(viewModelScope)
@@ -133,6 +139,7 @@ class AppViewModel(
                 }
                 driveReady = true
                 syncRepository.syncOnStart()
+                backupRepository.restoreIgnoredFiles()
                 catchUpBackup()
                 viewModelScope.launch { syncRepository.catchUpWithRemote() }
                 startFollowing()
@@ -177,7 +184,10 @@ class AppViewModel(
     fun checkForUpdate(force: Boolean = false) {
         viewModelScope.launch {
             val prefs = settingsRepository.preferences.first()
-            if (!prefs.onboardingComplete) return@launch
+            if (!prefs.onboardingComplete || !prefs.inAppUpdatesEnabled) {
+                _pendingUpdate.value = null
+                return@launch
+            }
             val elapsed = System.currentTimeMillis() - prefs.lastUpdateCheckAt
             if (!force && elapsed < UPDATE_CHECK_INTERVAL_MS) return@launch
 

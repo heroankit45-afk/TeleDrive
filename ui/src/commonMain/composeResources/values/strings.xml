@@ -297,6 +297,8 @@
     <string name="home_status_offline">Offline</string>
     <string name="home_status_rebuilding">Rebuilding index…</string>
     <string name="home_status_syncing">Syncing…</string>
+    <string name="home_storage_percent">%1$d%</string>
+    <string name="home_storage_percent_min">&lt;1%</string>
     <string name="home_switched_drive">Switched to %1$s</string>
     <string name="home_transfer_history">Transfer history</string>
     <string name="home_transfer_history_subtitle">Uploads and downloads</string>
@@ -335,6 +337,9 @@
     <string name="files_files_exist_message">Replace moves the existing files to Trash. Keep both uploads the new files with a number added to each name.</string>
     <string name="files_file_replace">Replace</string>
     <string name="files_file_keep_both">Keep both</string>
+    <string name="upload_damaged_title">Upload damaged</string>
+    <string name="upload_damaged_message_one">“%1$s” didn't upload correctly, so the broken copy was removed. The file on this device was kept. Retry it from Transfers.</string>
+    <string name="upload_damaged_message_many">These files didn't upload correctly, so the broken copies were removed. The files on this device were kept. Retry them from Transfers.</string>
     <string name="files_import_preparing">Preparing files for upload…</string>
     <string name="files_import_restored">Restored %1$d from trash</string>
     <string name="files_import_uploading">Uploading %1$d</string>
@@ -377,9 +382,6 @@
     <string name="files_removed_local_copies">Removed %1$d local copies</string>
     <string name="files_kept_offline_copies">Kept %1$d file(s) that are available offline</string>
     <string name="files_sync_result">%1$d new, %2$d updated</string>
-    <string name="upload_damaged_title">Upload damaged</string>
-    <string name="upload_damaged_message_one">“%1$s” didn't upload correctly, so the broken copy was removed. The file on this device was kept. Retry it from Transfers.</string>
-    <string name="upload_damaged_message_many">These files didn't upload correctly, so the broken copies were removed. The files on this device were kept. Retry them from Transfers.</string>
 
     <!-- File and folder info -->
     <string name="info_added">Added</string>
@@ -468,15 +470,18 @@
     <string name="preview_open_link">Open link</string>
     <string name="preview_page_number">Page %1$d</string>
     <string name="preview_pdf_open_failed">Could not open PDF</string>
+    <string name="preview_pdf_password_title">Password required</string>
+    <string name="preview_pdf_password_message">Enter the password to open this PDF.</string>
+    <string name="preview_pdf_password_label">Password</string>
+    <string name="preview_pdf_password_wrong">Incorrect password. Try again.</string>
+    <string name="preview_pdf_unlock">Unlock</string>
+    <string name="preview_pdf_show_password">Show password</string>
+    <string name="preview_pdf_hide_password">Hide password</string>
     <string name="preview_playback_speed">Playback speed</string>
     <string name="preview_preparing">Preparing %1$s</string>
     <string name="preview_previous">Previous file</string>
     <string name="preview_progress_bytes">%1$s of %2$s</string>
     <string name="preview_read_failed">Could not read file</string>
-    <string name="preview_document_failed">Couldn't read this document</string>
-    <string name="preview_document_empty">This document has nothing to show</string>
-    <string name="preview_document_truncated">Only the first part of this document is shown</string>
-    <string name="preview_slide">Slide %1$d</string>
     <string name="preview_remove_favorites">Remove from favorites</string>
     <string name="preview_removed_favorites">Removed from favorites</string>
     <string name="preview_requires_download">This file is %1$s and is not downloaded on this device.</string>
@@ -486,9 +491,6 @@
     <string name="preview_unarchive">Unarchive</string>
     <string name="preview_unarchived">Unarchived</string>
     <string name="preview_unhidden">Unhidden</string>
-    <string name="preview_play_in_another_app">Play in another app</string>
-    <string name="preview_no_player_app">No app on this device can play this</string>
-    <string name="preview_stream_failed">Couldn\'t start the stream</string>
 
     <!-- Player -->
     <string name="player_audio_track">Audio track</string>
@@ -502,6 +504,9 @@
     <string name="player_volume">Volume</string>
     <string name="player_track_unsupported">Not supported on this device</string>
     <string name="player_codec_unsupported">This device cannot decode this video. Download it and play it in another app.</string>
+    <string name="preview_play_in_another_app">Play in another app</string>
+    <string name="preview_no_player_app">No app on this device can play this</string>
+    <string name="preview_stream_failed">Couldn\'t start the stream</string>
     <string name="player_exit_full_screen">Exit full screen</string>
     <string name="player_fewer_controls">Fewer controls</string>
     <string name="player_full_screen">Full screen</string>
@@ -610,10 +615,6 @@
     <string name="channels_rename_drive">Rename drive</string>
     <string name="channels_renames_channel_telegram_well">Renames the channel in Telegram as well.</string>
     <string name="channels_renaming">Renaming</string>
-    <string name="channels_change_picture">Change picture</string>
-    <string name="channels_choose_from_device">Choose from device</string>
-    <string name="channels_remove_picture">Remove picture</string>
-    <string name="channels_updating_picture">Updating picture…</string>
 
     <!-- Settings home -->
     <string name="settings">Settings</string>
@@ -659,7 +660,6 @@
     <string name="settings_add_another_folder">Add another folder</string>
     <string name="settings_automatic_backup">Automatic backup</string>
     <string name="settings_back_new_media_instantly">Back up new media instantly</string>
-    <string name="settings_back_new_files_instantly">Back up new files instantly</string>
     <string name="settings_backup_folders_title">Backup folders</string>
     <string name="settings_group_style">Style</string>
     <string name="settings_group_layout">Layout</string>
@@ -680,11 +680,8 @@
     <string name="settings_remove_backup_folder">Remove backup folder?</string>
     <string name="settings_skip_files_larger_than">Skip files larger than</string>
     <string name="settings_uploads_photos_videos_soon">Uploads photos and videos as soon as they appear</string>
-    <string name="settings_uploads_new_files_soon">Uploads new and changed files as soon as they appear</string>
     <string name="settings_wi_fi_only">Back up on Wi-Fi only</string>
     <string name="settings_wi_fi_only_summary">Automatic backups wait for an unmetered network</string>
-    <string name="settings_start_with_computer">Start with computer</string>
-    <string name="settings_start_with_computer_summary">Opens in the tray so backups keep running</string>
 
     <!-- Settings: storage -->
     <string name="settings_auto_clear_trash">Auto-clear trash</string>
@@ -702,8 +699,6 @@
     <string name="settings_clear_thumbnails_title">Clear thumbnails?</string>
     <string name="settings_free_up_space_started">Freeing up space in the background</string>
     <string name="settings_free_up_space_title">Free up %1$s?</string>
-    <string name="settings_keep_folder_structure">Keep folder structure</string>
-    <string name="settings_keep_folder_structure_summary">Recreates your TeleDrive folders when downloading. When off, files are saved directly in the TeleDrive folder.</string>
     <string name="settings_delete_after_upload">Delete local copy after backup</string>
     <string name="settings_delete_after_upload_summary">Removes the file from this device once it is stored in the channel and its hash still matches. Files available offline are never removed.</string>
     <string name="settings_gallery_previews_regenerated_browse">Gallery previews will be regenerated as you browse. Your files are not affected.</string>
@@ -750,7 +745,6 @@
     <!-- Settings: appearance -->
     <string name="settings_archived_shortcut">Archived shortcut</string>
     <string name="settings_compact_layout">Compact layout</string>
-    <string name="settings_tighter_list_rows_without">Tighter list rows without the size and date line</string>
     <string name="settings_liquid_glass">Liquid glass</string>
     <string name="settings_liquid_glass_summary">Glass effect on the navigation bar and toolbars.</string>
     <string name="settings_liquid_glass_battery_saver">Turn off in battery saver</string>
@@ -765,13 +759,13 @@
     <string name="settings_shows_archived_collection_home">Shows the Archived collection on the home screen</string>
     <string name="settings_shows_hidden_collection_home">Shows the Hidden collection on the home screen</string>
     <string name="settings_theme">Theme</string>
+    <string name="settings_pure_black">Pure black</string>
+    <string name="settings_pure_black_summary">Use a black background in dark mode.</string>
     <string name="settings_language">Language</string>
     <string name="settings_app_icon">App icon</string>
     <string name="settings_theme_color">Theme color</string>
     <string name="settings_color_style">Color style</string>
     <string name="settings_color_style_system">Follows system colors</string>
-    <string name="settings_pure_black">Pure black</string>
-    <string name="settings_pure_black_summary">Use a black background in dark mode.</string>
     <string name="settings_app_icon_note_android">Some launchers remove the home screen shortcut when the icon changes.</string>
     <string name="settings_app_icon_note_desktop">Changes the window and taskbar icon while TeleDrive is running.</string>
     <string name="language_system">System default</string>
@@ -782,6 +776,7 @@
     <string name="language_spanish">Español</string>
     <string name="language_indonesian">Bahasa Indonesia</string>
     <string name="language_italian">Italiano</string>
+    <string name="settings_tighter_list_rows_without">Tighter list rows without the size and date line</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="theme_system">Follow system</string>
@@ -943,9 +938,6 @@
     <string name="message_key_restored">Encryption key restored, reindexing</string>
     <string name="message_moved_count">Moved %1$d</string>
     <string name="message_moved_to_trash">Moved to trash</string>
-    <string name="message_folder_deleted">This folder was deleted</string>
-    <string name="message_folder_merged">This folder was merged with another folder of the same name</string>
-    <string name="message_file_deleted">This file was deleted</string>
     <string name="message_moved_to_trash_count">%1$d moved to trash</string>
     <string name="message_nothing_to_download">Nothing to download</string>
     <string name="message_rebuild_done">Rebuilt: %1$d added, %2$d updated, %3$d removed</string>
@@ -983,7 +975,6 @@
     <string name="error_timed_out">The operation timed out</string>
     <string name="error_transfer_incomplete">Transfer did not finish</string>
     <string name="error_unknown">Something went wrong</string>
-    <string name="error_image_unreadable">Couldn\'t read that image</string>
 
     <!-- Settings choice labels -->
     <string-array name="backup_interval_labels">
@@ -1034,6 +1025,22 @@
         <item>Bahasa Indonesia</item>
         <item>Italiano</item>
     </string-array>
+    <string name="settings_back_new_files_instantly">Back up new files instantly</string>
+    <string name="settings_uploads_new_files_soon">Uploads new and changed files as soon as they appear</string>
+    <string name="settings_start_with_computer">Start with computer</string>
+    <string name="settings_start_with_computer_summary">Opens in the tray so backups keep running</string>
+    <string name="channels_change_picture">Change picture</string>
+    <string name="channels_choose_from_device">Choose from device</string>
+    <string name="channels_remove_picture">Remove picture</string>
+    <string name="channels_updating_picture">Updating picture…</string>
+    <string name="error_image_unreadable">Couldn\'t read that image</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_skip_encrypted_title">Skip key restore?</string>
+    <string name="onboarding_skip_encrypted_message">This drive has an encryption key backup. Without restoring it, encrypted files stay locked and the ignore list can't be read. New uploads won't be encrypted. You can restore the key later from Settings → Security.</string>
+    <string name="onboarding_skip_anyway">Skip anyway</string>
+    <string name="onboarding_security_title">Security</string>
+    <string name="onboarding_security_desc">Restore your encryption key if this drive has encrypted files, or set up encryption and app lock. You can change all of this later in Settings.</string>
+    <string name="onboarding_next">Next</string>
     <string-array name="launcher_icon_labels">
         <item>Classic</item>
         <item>Light</item>
@@ -1073,4 +1080,13 @@
         <item>Rainbow</item>
         <item>Fruit salad</item>
     </string-array>
+    <string name="about_section_in_app_updates">In-app updates</string>
+    <string name="about_in_app_updates">In-app updates</string>
+    <string name="about_in_app_updates_summary">Allow update checks and show update prompts inside the app</string>
+    <string name="preview_document_failed">Couldn't read this document</string>
+    <string name="preview_document_empty">This document has nothing to show</string>
+    <string name="preview_document_truncated">Only the first part of this document is shown</string>
+    <string name="preview_slide">Slide %1$d</string>
+    <string name="message_folder_deleted">This folder was deleted</string>
+    <string name="message_folder_merged">This folder was merged with another folder of the same name</string>
 </resources>

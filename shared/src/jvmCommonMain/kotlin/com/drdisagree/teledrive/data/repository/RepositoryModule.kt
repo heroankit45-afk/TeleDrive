@@ -3,9 +3,11 @@ package com.drdisagree.teledrive.data.repository
 import com.drdisagree.teledrive.core.telegram.TelegramSession
 import com.drdisagree.teledrive.data.remote.telegram.ManifestCodec
 import com.drdisagree.teledrive.domain.repository.BackupRepository
+import com.drdisagree.teledrive.core.files.MergedFolders
 import com.drdisagree.teledrive.domain.repository.CacheRepository
 import com.drdisagree.teledrive.domain.repository.ChannelRepository
 import com.drdisagree.teledrive.domain.repository.ExclusionRepository
+import com.drdisagree.teledrive.domain.repository.IgnoreRepository
 import com.drdisagree.teledrive.domain.repository.FileRepository
 import com.drdisagree.teledrive.domain.repository.KeyBackupRepository
 import com.drdisagree.teledrive.domain.repository.ProxyRepository
@@ -14,7 +16,6 @@ import com.drdisagree.teledrive.domain.repository.SyncRepository
 import com.drdisagree.teledrive.domain.repository.TelegramAuthRepository
 import com.drdisagree.teledrive.domain.repository.TransferRepository
 import com.drdisagree.teledrive.domain.repository.TrashRepository
-import com.drdisagree.teledrive.core.files.MergedFolders
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
@@ -36,6 +37,7 @@ val repositoryModule = module {
     singleOf(::TransferRepositoryImpl) bind TransferRepository::class
     singleOf(::BackupRepositoryImpl) bind BackupRepository::class
     singleOf(::ExclusionRepositoryImpl) bind ExclusionRepository::class
+    singleOf(::IgnoreRepositoryImpl) bind IgnoreRepository::class
     singleOf(::TelegramAuthRepositoryImpl) bind TelegramAuthRepository::class
     singleOf(::TelegramSession)
     singleOf(::ProxyRepositoryImpl) bind ProxyRepository::class

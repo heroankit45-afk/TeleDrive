@@ -34,6 +34,7 @@ sealed interface Route {
         val filterByFolder: Boolean = false,
         val nameQuery: String? = null,
         val categories: String? = null,
+        val extension: String? = null,
         val favoritesOnly: Boolean = false,
         val availableOfflineOnly: Boolean = false,
         val hiddenOnly: Boolean = false,
@@ -64,6 +65,9 @@ sealed interface Route {
 
     @Serializable
     data class Collection(val type: String) : Route
+
+    @Serializable
+    data object Duplicates : Route
 
     @Serializable
     data object Settings : Route

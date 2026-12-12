@@ -10,5 +10,5 @@ build/
 local.properties
 .kotlin
 
-# Downloaded audit input (Dropbox share link)
-dropbox/
+# Local build deliverables
+TeleDrive-*.zip

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
@@ -86,7 +87,6 @@ import com.drdisagree.teledrive.domain.model.BackupHold
 import com.drdisagree.teledrive.domain.model.BackupSessionStatus
 import com.drdisagree.teledrive.domain.model.FileSortField
 import com.drdisagree.teledrive.domain.model.SortDirection
-import com.drdisagree.teledrive.domain.model.FileCategory
 import com.drdisagree.teledrive.domain.model.StorageSlice
 import com.drdisagree.teledrive.presentation.collection.CollectionType
 import com.drdisagree.teledrive.presentation.common.AgeBucket
@@ -106,8 +106,8 @@ import com.drdisagree.teledrive.presentation.components.GroupedList
 import com.drdisagree.teledrive.presentation.components.HorizontalScrollbar
 import com.drdisagree.teledrive.presentation.components.PermissionWarningCard
 import com.drdisagree.teledrive.presentation.components.VerticalScrollbar
+import com.drdisagree.teledrive.domain.model.FileCategory
 import com.drdisagree.teledrive.presentation.components.chartColor
-import com.drdisagree.teledrive.presentation.components.iconFor
 import com.drdisagree.teledrive.presentation.components.keyboardCollection
 import com.drdisagree.teledrive.presentation.components.keyboardCollectionItem
 import com.drdisagree.teledrive.presentation.components.label
@@ -162,11 +162,14 @@ import com.drdisagree.teledrive.resources.home_status_connecting
 import com.drdisagree.teledrive.resources.home_status_offline
 import com.drdisagree.teledrive.resources.home_status_syncing
 import com.drdisagree.teledrive.resources.home_status_rebuilding
+import com.drdisagree.teledrive.resources.home_storage_percent
+import com.drdisagree.teledrive.resources.home_storage_percent_min
 import com.drdisagree.teledrive.resources.home_sync_now
 import com.drdisagree.teledrive.resources.home_transfer_history
 import com.drdisagree.teledrive.resources.home_transfer_history_subtitle
 import com.drdisagree.teledrive.resources.home_waiting_count
 import com.drdisagree.teledrive.resources.trash
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.pluralStringResource
@@ -182,6 +185,7 @@ fun HomeScreen(
     onOpenTrash: () -> Unit,
     onOpenChannels: () -> Unit,
     onOpenCollection: (CollectionType) -> Unit,
+    onOpenDuplicates: () -> Unit,
     onOpenAllFiles: () -> Unit,
     onOpenCategory: (FileCategory) -> Unit,
     onOpenBackupSettings: () -> Unit,
@@ -477,6 +481,7 @@ fun HomeScreen(
                             activeTransferCount = state.activeTransferCount,
                             offlineBytes = state.offlineBytes,
                             onOpenCollection = onOpenCollection,
+                            onOpenDuplicates = onOpenDuplicates,
                             onOpenTransfers = onOpenTransfers,
                             onOpenTrash = onOpenTrash
                         )
@@ -495,6 +500,7 @@ private fun CollectionLinks(
     activeTransferCount: Int,
     offlineBytes: Long,
     onOpenCollection: (CollectionType) -> Unit,
+    onOpenDuplicates: () -> Unit,
     onOpenTransfers: () -> Unit,
     onOpenTrash: () -> Unit
 ) {
@@ -522,6 +528,14 @@ private fun CollectionLinks(
                     onClick = { onOpenCollection(collection) }
                 )
             }
+        }
+        add {
+            CollectionRow(
+                icon = Icons.Filled.ContentCopy,
+                title = "Duplicates",
+                subtitle = "Find and clean up copies of the same file",
+                onClick = onOpenDuplicates
+            )
         }
         add {
             CollectionRow(
@@ -914,17 +928,16 @@ private fun StorageCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         shape = MaterialTheme.shapes.extraLarge
     ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(20.dp)) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(role = Role.Button, onClick = onOpenAllFiles)
                     .semantics(mergeDescendants = true) {}
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
                 Text(
                     text = Formatters.bytes(totalBytes),
@@ -937,27 +950,19 @@ private fun StorageCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            StorageBar(
-                slices = slices,
-                totalBytes = totalBytes,
-                modifier = Modifier.padding(horizontal = 20.dp)
-            )
-            Spacer(Modifier.height(12.dp))
-            StorageLegend(slices = slices, onOpenCategory = onOpenCategory)
+            Spacer(Modifier.height(16.dp))
+            StorageBar(slices = slices, totalBytes = totalBytes)
+            Spacer(Modifier.height(16.dp))
+            StorageLegend(slices = slices, totalBytes = totalBytes, onOpenCategory = onOpenCategory)
         }
     }
 }
 
 /** Every slice keeps a sliver, so nothing vanishes entirely. */
 @Composable
-private fun StorageBar(
-    slices: List<StorageSlice>,
-    totalBytes: Long,
-    modifier: Modifier = Modifier
-) {
+private fun StorageBar(slices: List<StorageSlice>, totalBytes: Long) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .height(BAR_HEIGHT),
         horizontalArrangement = Arrangement.spacedBy(BAR_GAP)
@@ -981,17 +986,23 @@ private val LegendTextStyle: TextStyle
 @Composable
 private fun StorageLegend(
     slices: List<StorageSlice>,
+    totalBytes: Long,
     onOpenCategory: (FileCategory) -> Unit
 ) {
-    val counts = slices.map { slice ->
-        pluralStringResource(Res.plurals.file_count, slice.fileCount, slice.fileCount)
+    val percents = slices.map { slice ->
+        val percent = slice.totalBytes * 100f / totalBytes
+        if (percent < 1f) {
+            stringResource(Res.string.home_storage_percent_min)
+        } else {
+            stringResource(Res.string.home_storage_percent, percent.roundToInt())
+        }
     }
     val sizes = slices.map { Formatters.bytes(it.totalBytes) }
     val style = LegendTextStyle
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val countWidth = with(density) {
-        counts.maxOf { measurer.measure(it, style).size.width }.toDp()
+    val percentWidth = with(density) {
+        percents.maxOf { measurer.measure(it, style).size.width }.toDp()
     }
     val sizeWidth = with(density) {
         sizes.maxOf { measurer.measure(it, style).size.width }.toDp()
@@ -1004,14 +1015,14 @@ private fun StorageLegend(
                     .fillMaxWidth()
                     .clickable(role = Role.Button) { onOpenCategory(slice.category) }
                     .semantics(mergeDescendants = true) {}
-                    .padding(horizontal = 20.dp, vertical = LEGEND_ROW_GAP),
+                    .padding(vertical = LEGEND_ROW_GAP),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = iconFor(slice.category),
-                    contentDescription = null,
-                    tint = slice.category.chartColor(),
-                    modifier = Modifier.size(LEGEND_ICON)
+                Box(
+                    modifier = Modifier
+                        .size(LEGEND_DOT)
+                        .clip(CircleShape)
+                        .background(slice.category.chartColor())
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
@@ -1024,12 +1035,12 @@ private fun StorageLegend(
                 )
                 Spacer(Modifier.width(16.dp))
                 Text(
-                    text = counts[index],
+                    text = percents[index],
                     style = style,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.width(countWidth)
+                    modifier = Modifier.width(percentWidth)
                 )
                 Spacer(Modifier.width(16.dp))
                 Text(
@@ -1087,6 +1098,6 @@ private val AVATAR_SIZE = 32.dp
 private const val RECOVERED_VISIBLE_MS = 2_000L
 private val BAR_HEIGHT = 14.dp
 private val BAR_GAP = 3.dp
-private val LEGEND_ICON = 20.dp
+private val LEGEND_DOT = 12.dp
 private const val MIN_SLICE = 0.02f
-private val LEGEND_ROW_GAP = 12.dp
+private val LEGEND_ROW_GAP = 6.dp

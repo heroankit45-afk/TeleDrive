@@ -751,6 +751,20 @@ private fun PreviewPage(
             )
 
         is PreviewContent.Pdf -> PdfPreview(path = content.path)
+        is PreviewContent.Document -> {
+            val linkContext = LocalContext.current
+            DocumentPreview(
+                content = content.content,
+                contentPadding = previewContentPadding(),
+                onOpenUrl = { url -> openUrl(linkContext, url) },
+                textScale = textScale,
+                modifier = pinchToScale
+            )
+        }
+        is PreviewContent.Spreadsheet -> SpreadsheetPreview(
+            sheets = content.sheets,
+            contentPadding = previewContentPadding()
+        )
         is PreviewContent.PlainText -> if (soleUrlOf(content.text) != null) {
             val url = normalizeUrl(soleUrlOf(content.text).orEmpty())
             val linkContext = LocalContext.current
@@ -803,22 +817,6 @@ private fun PreviewPage(
         }
 
         is PreviewContent.Archive -> ArchiveList(content)
-        is PreviewContent.Document -> {
-            val linkContext = LocalContext.current
-            DocumentPreview(
-                content = content.content,
-                contentPadding = previewContentPadding(),
-                onOpenUrl = { url -> openUrl(linkContext, url) },
-                textScale = textScale,
-                modifier = pinchToScale
-            )
-        }
-
-        is PreviewContent.Spreadsheet -> SpreadsheetPreview(
-            sheets = content.sheets,
-            contentPadding = previewContentPadding()
-        )
-
         is PreviewContent.RequiresDownload -> EmptyState(
             icon = Icons.Filled.Download,
             title = stringResource(Res.string.preview_download_view),
@@ -974,7 +972,7 @@ private fun ArchiveRow(
     val icon = if (node.isDirectory) {
         if (row.expanded) Icons.Outlined.FolderOpen else Icons.Outlined.Folder
     } else {
-        iconFor(node.name)
+        iconFor(FileCategory.fromMimeType(MimeTypes.fromFileName(node.name)))
     }
     val chevronRotation by animateFloatAsState(
         targetValue = if (row.expanded) 180f else 0f,

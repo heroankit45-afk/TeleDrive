@@ -29,14 +29,22 @@ class AndroidLocalDataWiper(
         for (name in CACHE_ENTRIES) {
             runCatching { File(context.cacheDir, name).deleteRecursively() }
         }
+        // Previews and TDLib's own thumbnail scratch live under cacheDir, next to the staging dirs.
+        for (name in CACHE_DIRECTORIES) {
+            runCatching { File(context.cacheDir, name).deleteRecursively() }
+        }
         SafeLog.d(TAG, "Local drive data cleared")
     }
 
     private companion object {
         const val TAG = "LocalDataWiper"
 
-        /** Import staging and generated previews; the key store is left alone. */
-        val APP_DIRECTORIES = listOf("imports", "previews", "notes")
+        /**
+         * `logs` and `notes` are real filesDir entries; `drive-photos` is written to cacheDir by
+         * ChannelRepository, so it belongs in [CACHE_ENTRIES], not here.
+         */
+        val APP_DIRECTORIES = listOf("imports", "notes", "logs")
         val CACHE_ENTRIES = listOf("drive-photos", "teledrive-log.txt")
+        val CACHE_DIRECTORIES = listOf("upload-thumbs", "thumbnail-sources", "previews")
     }
 }

@@ -6,7 +6,7 @@ import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 
 val transferEngineModule = module {
-    singleOf(::PreviewUploader)
+    singleOf(::ApkIconUploader)
     singleOf(::PartUploader)
     singleOf(::PartDownloader)
     single { UploadVerifier(get(), get(), get()) }

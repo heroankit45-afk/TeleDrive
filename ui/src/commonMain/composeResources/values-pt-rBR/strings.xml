@@ -297,6 +297,8 @@
     <string name="home_status_offline">Offline</string>
     <string name="home_status_rebuilding">Reconstruindo índice…</string>
     <string name="home_status_syncing">Sincronizando…</string>
+    <string name="home_storage_percent">%1$d%</string>
+    <string name="home_storage_percent_min">&lt;1%</string>
     <string name="home_switched_drive">Alternado para %1$s</string>
     <string name="home_transfer_history">Histórico de transferências</string>
     <string name="home_transfer_history_subtitle">Envios e downloads</string>
@@ -335,6 +337,9 @@
     <string name="files_files_exist_message">Substituir move os arquivos existentes para a Lixeira. Manter ambos envia os novos arquivos com um número em cada nome.</string>
     <string name="files_file_replace">Substituir</string>
     <string name="files_file_keep_both">Manter ambos</string>
+    <string name="upload_damaged_title">Envio danificado</string>
+    <string name="upload_damaged_message_one">“%1$s” não foi enviado corretamente, então a cópia danificada foi removida. O arquivo neste dispositivo foi mantido. Tente novamente em Transferências.</string>
+    <string name="upload_damaged_message_many">Estes arquivos não foram enviados corretamente, então as cópias danificadas foram removidas. Os arquivos neste dispositivo foram mantidos. Tente novamente em Transferências.</string>
     <string name="files_import_preparing">Preparando arquivos para envio…</string>
     <string name="files_import_restored">%1$d restaurados da lixeira</string>
     <string name="files_import_uploading">Enviando %1$d</string>
@@ -377,9 +382,6 @@
     <string name="files_removed_local_copies">%1$d cópias locais removidas</string>
     <string name="files_kept_offline_copies">Mantidos %1$d arquivo(s) disponíveis off-line</string>
     <string name="files_sync_result">%1$d novos, %2$d atualizados</string>
-    <string name="upload_damaged_title">Envio danificado</string>
-    <string name="upload_damaged_message_one">“%1$s” não foi enviado corretamente, então a cópia danificada foi removida. O arquivo neste dispositivo foi mantido. Tente novamente em Transferências.</string>
-    <string name="upload_damaged_message_many">Estes arquivos não foram enviados corretamente, então as cópias danificadas foram removidas. Os arquivos neste dispositivo foram mantidos. Tente novamente em Transferências.</string>
 
     <!-- File and folder info -->
     <string name="info_added">Adicionado</string>
@@ -468,15 +470,18 @@
     <string name="preview_open_link">Abrir link</string>
     <string name="preview_page_number">Página %1$d</string>
     <string name="preview_pdf_open_failed">Não foi possível abrir o PDF</string>
+    <string name="preview_pdf_password_title">Password required</string>
+    <string name="preview_pdf_password_message">Enter the password to open this PDF.</string>
+    <string name="preview_pdf_password_label">Password</string>
+    <string name="preview_pdf_password_wrong">Incorrect password. Try again.</string>
+    <string name="preview_pdf_unlock">Unlock</string>
+    <string name="preview_pdf_show_password">Show password</string>
+    <string name="preview_pdf_hide_password">Hide password</string>
     <string name="preview_playback_speed">Velocidade de reprodução</string>
     <string name="preview_preparing">Preparando %1$s</string>
     <string name="preview_previous">Arquivo anterior</string>
     <string name="preview_progress_bytes">%1$s de %2$s</string>
     <string name="preview_read_failed">Não foi possível ler o arquivo</string>
-    <string name="preview_document_failed">Não foi possível ler este documento</string>
-    <string name="preview_document_empty">Este documento não tem nada para mostrar</string>
-    <string name="preview_document_truncated">Só a primeira parte deste documento é exibida</string>
-    <string name="preview_slide">Slide %1$d</string>
     <string name="preview_remove_favorites">Remover dos favoritos</string>
     <string name="preview_removed_favorites">Removido dos favoritos</string>
     <string name="preview_requires_download">Este arquivo tem %1$s e não foi baixado neste dispositivo.</string>
@@ -486,9 +491,6 @@
     <string name="preview_unarchive">Desarquivar</string>
     <string name="preview_unarchived">Desarquivado</string>
     <string name="preview_unhidden">Reexibido</string>
-    <string name="preview_play_in_another_app">Reproduzir em outro app</string>
-    <string name="preview_no_player_app">Nenhum app neste dispositivo consegue reproduzir isto</string>
-    <string name="preview_stream_failed">Não foi possível iniciar a transmissão</string>
 
     <!-- Player -->
     <string name="player_audio_track">Faixa de áudio</string>
@@ -502,6 +504,9 @@
     <string name="player_volume">Volume</string>
     <string name="player_track_unsupported">Não suportado neste dispositivo</string>
     <string name="player_codec_unsupported">Este dispositivo não consegue decodificar este vídeo. Baixe-o e reproduza-o em outro app.</string>
+    <string name="preview_play_in_another_app">Reproduzir em outro app</string>
+    <string name="preview_no_player_app">Nenhum app neste dispositivo consegue reproduzir isto</string>
+    <string name="preview_stream_failed">Não foi possível iniciar a transmissão</string>
     <string name="player_exit_full_screen">Sair da tela cheia</string>
     <string name="player_fewer_controls">Menos controles</string>
     <string name="player_full_screen">Tela cheia</string>
@@ -610,10 +615,6 @@
     <string name="channels_rename_drive">Renomear drive</string>
     <string name="channels_renames_channel_telegram_well">Também renomeia o canal no Telegram.</string>
     <string name="channels_renaming">Renomeando</string>
-    <string name="channels_change_picture">Alterar imagem</string>
-    <string name="channels_choose_from_device">Escolher do dispositivo</string>
-    <string name="channels_remove_picture">Remover imagem</string>
-    <string name="channels_updating_picture">Atualizando imagem…</string>
 
     <!-- Settings home -->
     <string name="settings">Configurações</string>
@@ -659,7 +660,6 @@
     <string name="settings_add_another_folder">Adicionar outra pasta</string>
     <string name="settings_automatic_backup">Backup automático</string>
     <string name="settings_back_new_media_instantly">Fazer backup de novas mídias imediatamente</string>
-    <string name="settings_back_new_files_instantly">Fazer backup de novos arquivos na hora</string>
     <string name="settings_backup_folders_title">Pastas de backup</string>
     <string name="settings_group_style">Estilo</string>
     <string name="settings_group_layout">Layout</string>
@@ -680,11 +680,8 @@
     <string name="settings_remove_backup_folder">Remover pasta de backup?</string>
     <string name="settings_skip_files_larger_than">Ignorar arquivos maiores que</string>
     <string name="settings_uploads_photos_videos_soon">Envia fotos e vídeos assim que forem adicionados</string>
-    <string name="settings_uploads_new_files_soon">Envia arquivos novos e alterados assim que aparecem</string>
     <string name="settings_wi_fi_only">Fazer backup apenas por Wi-Fi</string>
     <string name="settings_wi_fi_only_summary">Backups automáticos aguardam uma conexão não tarifada</string>
-    <string name="settings_start_with_computer">Iniciar com o computador</string>
-    <string name="settings_start_with_computer_summary">Abre na bandeja para o backup continuar</string>
 
     <!-- Settings: storage -->
     <string name="settings_auto_clear_trash">Limpar lixeira automaticamente</string>
@@ -702,8 +699,6 @@
     <string name="settings_clear_thumbnails_title">Limpar miniaturas?</string>
     <string name="settings_free_up_space_started">Liberando espaço em segundo plano</string>
     <string name="settings_free_up_space_title">Liberar %1$s?</string>
-    <string name="settings_keep_folder_structure">Manter estrutura de pastas</string>
-    <string name="settings_keep_folder_structure_summary">Recria suas pastas do TeleDrive ao baixar. Quando desativado, os arquivos são salvos direto na pasta TeleDrive.</string>
     <string name="settings_delete_after_upload">Excluir cópia local após o backup</string>
     <string name="settings_delete_after_upload_summary">Remove o arquivo deste dispositivo assim que ele estiver armazenado no canal e o hash ainda corresponder. Arquivos disponíveis off-line nunca são removidos.</string>
     <string name="settings_gallery_previews_regenerated_browse">As pré-visualizações da galeria serão geradas novamente conforme você navega. Seus arquivos não serão afetados.</string>
@@ -750,7 +745,6 @@
     <!-- Settings: appearance -->
     <string name="settings_archived_shortcut">Atalho para Arquivados</string>
     <string name="settings_compact_layout">Layout compacto</string>
-    <string name="settings_tighter_list_rows_without">Linhas de lista mais compactas, sem exibir tamanho e data</string>
     <string name="settings_liquid_glass">Vidro líquido</string>
     <string name="settings_liquid_glass_summary">Efeito de vidro na barra de navegação e nas barras superiores.</string>
     <string name="settings_liquid_glass_battery_saver">Desativar na economia de bateria</string>
@@ -765,13 +759,13 @@
     <string name="settings_shows_archived_collection_home">Exibe a coleção de Arquivados na tela inicial</string>
     <string name="settings_shows_hidden_collection_home">Exibe a coleção de Ocultos na tela inicial</string>
     <string name="settings_theme">Tema</string>
+    <string name="settings_pure_black">Pure black</string>
+    <string name="settings_pure_black_summary">Use a black background in dark mode.</string>
     <string name="settings_language">Idioma</string>
     <string name="settings_app_icon">Ícone do app</string>
     <string name="settings_theme_color">Cor do tema</string>
     <string name="settings_color_style">Estilo de cor</string>
     <string name="settings_color_style_system">Segue as cores do sistema</string>
-    <string name="settings_pure_black">Preto puro</string>
-    <string name="settings_pure_black_summary">Usa fundo preto no modo escuro.</string>
     <string name="settings_app_icon_note_android">Alguns launchers removem o atalho da tela inicial quando o ícone muda.</string>
     <string name="settings_app_icon_note_desktop">Muda o ícone da janela e da barra de tarefas enquanto o TeleDrive está em execução.</string>
     <string name="language_system">Padrão do sistema</string>
@@ -782,6 +776,7 @@
     <string name="language_spanish">Español</string>
     <string name="language_indonesian">Bahasa Indonesia</string>
     <string name="language_italian">Italiano</string>
+    <string name="settings_tighter_list_rows_without">Linhas de lista mais compactas, sem exibir tamanho e data</string>
     <string name="theme_dark">Escuro</string>
     <string name="theme_light">Claro</string>
     <string name="theme_system">Seguir o sistema</string>
@@ -940,9 +935,6 @@
     <string name="message_key_restored">Chave de criptografia restaurada; reindexando</string>
     <string name="message_moved_count">%1$d movidos</string>
     <string name="message_moved_to_trash">Movido para a lixeira</string>
-    <string name="message_folder_deleted">Esta pasta foi excluída</string>
-    <string name="message_folder_merged">Esta pasta foi mesclada com outra pasta de mesmo nome</string>
-    <string name="message_file_deleted">Este arquivo foi excluído</string>
     <string name="message_moved_to_trash_count">%1$d movidos para a lixeira</string>
     <string name="message_nothing_to_download">Nada para baixar</string>
     <string name="message_rebuild_done">Reconstruído: %1$d adicionados, %2$d atualizados, %3$d removidos</string>
@@ -980,7 +972,6 @@
     <string name="error_timed_out">A operação expirou</string>
     <string name="error_transfer_incomplete">A transferência não foi concluída</string>
     <string name="error_unknown">Ocorreu um erro</string>
-    <string name="error_image_unreadable">Não foi possível ler essa imagem</string>
 
     <!-- Settings choice labels -->
     <string-array name="backup_interval_labels">
@@ -1031,6 +1022,15 @@
         <item>Bahasa Indonesia</item>
         <item>Italiano</item>
     </string-array>
+    <string name="settings_back_new_files_instantly">Fazer backup de novos arquivos na hora</string>
+    <string name="settings_uploads_new_files_soon">Envia arquivos novos e alterados assim que aparecem</string>
+    <string name="settings_start_with_computer">Iniciar com o computador</string>
+    <string name="settings_start_with_computer_summary">Abre na bandeja para o backup continuar</string>
+    <string name="channels_change_picture">Alterar imagem</string>
+    <string name="channels_choose_from_device">Escolher do dispositivo</string>
+    <string name="channels_remove_picture">Remover imagem</string>
+    <string name="channels_updating_picture">Atualizando imagem…</string>
+    <string name="error_image_unreadable">Não foi possível ler essa imagem</string>
     <string-array name="launcher_icon_labels">
         <item>Clássico</item>
         <item>Claro</item>
@@ -1070,4 +1070,13 @@
         <item>Arco-íris</item>
         <item>Salada de frutas</item>
     </string-array>
+    <string name="about_section_in_app_updates">Atualizações no aplicativo</string>
+    <string name="about_in_app_updates">Atualizações no aplicativo</string>
+    <string name="about_in_app_updates_summary">Permitir verificação de atualizações e mostrar avisos no aplicativo</string>
+    <string name="preview_document_failed">Não foi possível ler este documento</string>
+    <string name="preview_document_empty">Este documento não tem nada para mostrar</string>
+    <string name="preview_document_truncated">Só a primeira parte deste documento é exibida</string>
+    <string name="preview_slide">Slide %1$d</string>
+    <string name="message_folder_deleted">Esta pasta foi excluída</string>
+    <string name="message_folder_merged">Esta pasta foi mesclada com outra pasta de mesmo nome</string>
 </resources>

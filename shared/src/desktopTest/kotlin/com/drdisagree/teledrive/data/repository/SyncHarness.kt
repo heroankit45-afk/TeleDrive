@@ -49,12 +49,13 @@ internal class SyncHarness : AutoCloseable {
         telegram,
         database.folderDao(),
         database.folderTombstoneDao(),
+        database.ignoreDao(),
         settings,
         StreamCrypto(),
         unused<WrappedKeyRepository>(),
         folderMerger
     )
-    val indexSnapshot = IndexSnapshot(storagePaths, telegram, folderState)
+    val indexSnapshot = IndexSnapshot(storagePaths, telegram, folderState, settings, StreamCrypto(), unused())
     val noteStore = NoteStore(storagePaths)
 
     fun newSync() = SyncRepositoryImpl(

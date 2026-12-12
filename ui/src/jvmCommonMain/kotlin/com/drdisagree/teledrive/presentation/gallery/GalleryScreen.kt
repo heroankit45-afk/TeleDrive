@@ -46,8 +46,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -88,7 +86,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
-import com.drdisagree.teledrive.domain.model.FileSortField
 import com.drdisagree.teledrive.domain.model.MediaAlbum
 import com.drdisagree.teledrive.domain.model.ViewMode
 import com.drdisagree.teledrive.presentation.common.AppBackHandler
@@ -105,6 +102,7 @@ import com.drdisagree.teledrive.presentation.components.ConfirmDialog
 import com.drdisagree.teledrive.presentation.components.EmptyState
 import com.drdisagree.teledrive.presentation.components.FastScroller
 import com.drdisagree.teledrive.presentation.components.FastScrollerGutter
+import com.drdisagree.teledrive.presentation.common.isIgnoredBy
 import com.drdisagree.teledrive.presentation.components.FileGridItem
 import com.drdisagree.teledrive.presentation.components.FileListItem
 import com.drdisagree.teledrive.presentation.components.FolderInfoSheet
@@ -403,6 +401,8 @@ fun GalleryScreen(
     viewModel: GalleryViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val ignoredEntries by viewModel.ignoredEntries.collectAsStateWithLifecycle()
+    val allSelectedIgnored by viewModel.allSelectedIgnored.collectAsStateWithLifecycle()
     val media = viewModel.pagedMedia.collectAsLazyPagingItems()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     var confirmTrash by remember { mutableStateOf(false) }
@@ -533,6 +533,12 @@ fun GalleryScreen(
             )
         }
         val actions = buildList {
+            add(
+                MenuAction(
+                    label = if (allSelectedIgnored) "Remove ignore" else "Mark as ignore",
+                    icon = Icons.Filled.VisibilityOff
+                ) { viewModel.setSelectedIgnored(!allSelectedIgnored) }
+            )
             if (state.selection.size == 1) {
                 add(
                     MenuAction(
@@ -1069,6 +1075,7 @@ fun GalleryScreen(
                                             val file = item.file
                                             FileListItem(
                                                 file = file,
+                                                ignored = file.isIgnoredBy(ignoredEntries),
                                                 selected = file.id in state.selection,
                                                 checked = file.id in state.selection && ticks,
                                                 selectionMode = state.selectionMode,
@@ -1153,6 +1160,7 @@ fun GalleryScreen(
                                             val file = item.file
                                             FileGridItem(
                                                 file = file,
+                                                ignored = file.isIgnoredBy(ignoredEntries),
                                                 selected = file.id in state.selection,
                                                 checked = file.id in state.selection && ticks,
                                                 compact = true,

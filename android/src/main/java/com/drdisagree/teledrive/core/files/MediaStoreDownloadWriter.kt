@@ -1,6 +1,5 @@
 package com.drdisagree.teledrive.core.files
 
-import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build
@@ -29,12 +28,14 @@ class MediaStoreDownloadWriter(
         mimeType: String,
         folderPath: String?,
         body: (OutputStream) -> Unit
-    ): String? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            writeThroughMediaStore(fileName, mimeType, folderPath, body)
+    ): String? {
+        val safeName = FileNameUtils.sanitize(fileName)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            writeThroughMediaStore(safeName, mimeType, folderPath, body)
         } else {
-            writeDirectly(fileName, folderPath, body)
+            writeDirectly(safeName, folderPath, body)
         }
+    }
 
     override fun openPartial(
         fileName: String,
@@ -42,74 +43,23 @@ class MediaStoreDownloadWriter(
         folderPath: String?,
         token: String?
     ): PartialDownload? = runCatching {
+        val safeName = FileNameUtils.sanitize(fileName)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStorePartialDownload.open(
                 context.contentResolver,
-                fileName,
+                safeName,
                 mimeType,
                 relativePath(folderPath),
                 token
             )
         } else {
-            FilePartialDownload.open(directoryFor(folderPath), fileName, token)
+            FilePartialDownload.open(directoryFor(folderPath), safeName, token)
         }
     }.onFailure { SafeLog.w(TAG, "Could not open a partial download", it) }.getOrNull()
 
     override fun freeBytes(folderPath: String?): Long? = runCatching {
         StatFs(Environment.getExternalStorageDirectory().path).availableBytes
     }.getOrNull()
-
-    override fun findCopy(
-        fileName: String,
-        folderPath: String?,
-        sizeBytes: Long,
-        contentHash: String
-    ): String? = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            findThroughMediaStore(fileName, folderPath, sizeBytes, contentHash)
-        } else {
-            FileCopyFinder.find(directoryFor(folderPath), fileName, sizeBytes, contentHash)
-        }
-    }.onFailure { SafeLog.w(TAG, "Could not look for an existing copy", it) }.getOrNull()
-
-    @RequiresApi(Build.VERSION_CODES.Q)
-    private fun findThroughMediaStore(
-        fileName: String,
-        folderPath: String?,
-        sizeBytes: Long,
-        contentHash: String
-    ): String? {
-        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val path = relativePath(folderPath)
-        val names = setOf(fileName, FileNameUtils.sanitize(fileName))
-        val resolver = context.contentResolver
-        val candidates = resolver.query(
-            collection,
-            arrayOf(
-                MediaStore.MediaColumns._ID,
-                MediaStore.MediaColumns.DISPLAY_NAME,
-                MediaStore.MediaColumns.DATA
-            ),
-            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?) AND ${MediaStore.MediaColumns.SIZE} = ?",
-            arrayOf(path, "$path/", sizeBytes.toString()),
-            null
-        )?.use { cursor ->
-            buildList {
-                while (cursor.moveToNext()) {
-                    val name = cursor.getString(1) ?: continue
-                    if (names.none { FileNameUtils.isCopyOf(name, it) }) continue
-                    val uri = ContentUris.withAppendedId(collection, cursor.getLong(0))
-                    add(Triple(name, uri, cursor.getString(2) ?: uri.toString()))
-                }
-            }
-        }.orEmpty()
-        return candidates
-            .sortedBy { it.first.length }
-            .firstOrNull { (_, uri, _) ->
-                resolver.openInputStream(uri)?.let(Hashing::sha256) == contentHash
-            }
-            ?.third
-    }
 
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun writeThroughMediaStore(

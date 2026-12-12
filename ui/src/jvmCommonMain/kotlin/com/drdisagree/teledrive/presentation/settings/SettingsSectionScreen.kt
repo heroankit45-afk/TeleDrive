@@ -156,14 +156,14 @@ import com.drdisagree.teledrive.resources.settings_grid_columns
 import com.drdisagree.teledrive.resources.settings_grid_view
 import com.drdisagree.teledrive.resources.settings_hidden_shortcut
 import com.drdisagree.teledrive.resources.settings_hides_app_screenshots_screen
-import com.drdisagree.teledrive.resources.settings_keep_folder_structure
-import com.drdisagree.teledrive.resources.settings_keep_folder_structure_summary
 import com.drdisagree.teledrive.resources.settings_key_backup_stored
 import com.drdisagree.teledrive.resources.settings_language
 import com.drdisagree.teledrive.resources.settings_liquid_glass
 import com.drdisagree.teledrive.resources.settings_liquid_glass_battery_saver
 import com.drdisagree.teledrive.resources.settings_liquid_glass_battery_saver_summary
 import com.drdisagree.teledrive.resources.settings_liquid_glass_summary
+import com.drdisagree.teledrive.resources.settings_pure_black
+import com.drdisagree.teledrive.resources.settings_pure_black_summary
 import com.drdisagree.teledrive.resources.settings_link_previews
 import com.drdisagree.teledrive.resources.settings_link_previews_subtitle
 import com.drdisagree.teledrive.resources.settings_local_copies_files_already
@@ -186,8 +186,6 @@ import com.drdisagree.teledrive.resources.settings_remove_backup_folder
 import com.drdisagree.teledrive.resources.settings_removes_session_stored_api
 import com.drdisagree.teledrive.resources.settings_require_fingerprint_screen_lock
 import com.drdisagree.teledrive.resources.settings_required_before_encrypt
-import com.drdisagree.teledrive.resources.settings_pure_black
-import com.drdisagree.teledrive.resources.settings_pure_black_summary
 import com.drdisagree.teledrive.resources.settings_restore_encryption_key
 import com.drdisagree.teledrive.resources.settings_restores_file_list
 import com.drdisagree.teledrive.resources.settings_retry_attempts
@@ -744,16 +742,6 @@ private fun StorageSection(
         }
         add {
             SettingsSwitchRow(
-                title = stringResource(Res.string.settings_keep_folder_structure),
-                subtitle = stringResource(Res.string.settings_keep_folder_structure_summary),
-                checked = prefs.keepFolderStructure,
-                onChange = { value ->
-                    viewModel.update { it.copy(keepFolderStructure = value) }
-                }
-            )
-        }
-        add {
-            SettingsSwitchRow(
                 title = stringResource(Res.string.settings_delete_after_upload),
                 subtitle = stringResource(Res.string.settings_delete_after_upload_summary),
                 checked = prefs.deleteAfterUpload,
@@ -823,7 +811,7 @@ private fun StorageSection(
 }
 
 @Composable
-private fun SecuritySection(state: SettingsUiState, viewModel: SettingsViewModel) {
+internal fun SecuritySection(state: SettingsUiState, viewModel: SettingsViewModel) {
     val encryptionOffMessage = UiText.Resource(Res.string.settings_encryption_stays_off)
     val prefs = state.preferences
     val deviceOwnerGate = LocalDeviceOwnerGate.current
@@ -1090,24 +1078,6 @@ private fun AppearanceSection(state: SettingsUiState, viewModel: SettingsViewMod
         )
     }
 
-    SettingsGroup(stringResource(Res.string.settings_language)) {
-        add {
-            SettingsClickRow(
-                title = stringResource(Res.string.settings_language),
-                subtitle = when (prefs.language) {
-                    AppLanguage.SYSTEM -> stringResource(Res.string.language_system)
-                    AppLanguage.ENGLISH -> stringResource(Res.string.language_english)
-                    AppLanguage.RUSSIAN -> stringResource(Res.string.language_russian)
-                    AppLanguage.PORTUGUESE_BR -> stringResource(Res.string.language_portuguese_br)
-                    AppLanguage.CHINESE_SIMPLIFIED -> stringResource(Res.string.language_chinese)
-                    AppLanguage.SPANISH -> stringResource(Res.string.language_spanish)
-                    AppLanguage.INDONESIAN -> stringResource(Res.string.language_indonesian)
-                    AppLanguage.ITALIAN -> stringResource(Res.string.language_italian)
-                },
-                onClick = { showLanguageDialog = true }
-            )
-        }
-    }
     if (iconOptions != null) {
         SettingsGroup(stringResource(Res.string.settings_app_icon)) {
             add {
@@ -1126,7 +1096,7 @@ private fun AppearanceSection(state: SettingsUiState, viewModel: SettingsViewMod
                 colors = themeColors,
                 labels = colorLabels,
                 selected = themeColor,
-                style = if (themeColor == ThemeColor.AUTO) ThemeStyle.VIBRANT else prefs.themeStyle,
+                style = prefs.themeStyle,
                 onSelect = { choice -> viewModel.update { it.copy(themeColor = choice) } }
             )
         }
@@ -1162,6 +1132,22 @@ private fun AppearanceSection(state: SettingsUiState, viewModel: SettingsViewMod
                 checked = prefs.pureBlack,
                 enabled = prefs.theme != AppTheme.LIGHT,
                 onChange = { value -> viewModel.update { it.copy(pureBlack = value) } }
+            )
+        }
+        add {
+            SettingsClickRow(
+                title = stringResource(Res.string.settings_language),
+                subtitle = when (prefs.language) {
+                    AppLanguage.SYSTEM -> stringResource(Res.string.language_system)
+                    AppLanguage.ENGLISH -> stringResource(Res.string.language_english)
+                    AppLanguage.RUSSIAN -> stringResource(Res.string.language_russian)
+                    AppLanguage.PORTUGUESE_BR -> stringResource(Res.string.language_portuguese_br)
+                    AppLanguage.CHINESE_SIMPLIFIED -> stringResource(Res.string.language_chinese)
+                    AppLanguage.SPANISH -> stringResource(Res.string.language_spanish)
+                    AppLanguage.INDONESIAN -> stringResource(Res.string.language_indonesian)
+                    AppLanguage.ITALIAN -> stringResource(Res.string.language_italian)
+                },
+                onClick = { showLanguageDialog = true }
             )
         }
         add(visible = liquidGlassSupported) {

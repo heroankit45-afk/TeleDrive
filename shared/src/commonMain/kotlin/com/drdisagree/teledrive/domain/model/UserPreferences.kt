@@ -10,7 +10,6 @@ data class UserPreferences(
     val backupFolders: Set<String> = emptySet(),
     val backupWifiOnly: Boolean = false,
     val downloadDirectory: String? = null,
-    val keepFolderStructure: Boolean = true,
     val backupChargingOnly: Boolean = false,
     val backupIntervalHours: Int = 24,
     val backupMaxFileSizeMb: Int = 0,
@@ -65,7 +64,8 @@ data class UserPreferences(
     val allowMeteredTransfers: Boolean = true,
     val debugLogging: Boolean = false,
 
-    val updateCheckEnabled: Boolean = true,
+    val inAppUpdatesEnabled: Boolean = false,
+    val updateCheckEnabled: Boolean = false,
     val lastUpdateCheckAt: Long = 0L,
     val notifiedUpdateVersion: String = "",
     val skippedUpdateVersion: String = "",
