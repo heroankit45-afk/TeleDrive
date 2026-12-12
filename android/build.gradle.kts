@@ -85,7 +85,9 @@ android {
     }
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            // Compress native libraries in the APK to reduce download size.
+            // Android extracts them during installation, like legacy packaging.
+            useLegacyPackaging = true
         }
     }
 }
