@@ -36,6 +36,18 @@ object FileNameUtils {
 
     fun baseNameOf(name: String): String = name.substringBeforeLast('.', name)
 
+    /** True for the original filename or a numbered copy such as "photo (2).jpg". */
+    fun isCopyOf(name: String, desired: String): Boolean {
+        if (name == desired) return true
+        val base = baseNameOf(desired)
+        val ext = extensionOf(desired)
+        val suffix = if (ext.isEmpty()) ")" else ").$ext"
+        if (!name.startsWith("$base (") || !name.endsWith(suffix)) return false
+        val start = base.length + 2
+        val end = name.length - suffix.length
+        return start < end && name.substring(start, end).all { it.isDigit() }
+    }
+
     /** Produces "name (1).ext", "name (2).ext", ... until [exists] returns false. */
     fun uniqueName(desired: String, exists: (String) -> Boolean): String {
         if (!exists(desired)) return desired

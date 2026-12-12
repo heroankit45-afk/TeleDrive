@@ -4,8 +4,7 @@ name: ARM64 APK
 # native libraries and the signing certificate, and commits the APK to apk/ so
 # it can be downloaded straight from the repository.
 #
-# This is the "only v8a" variant: unlike build.yml it does not produce the
-# universal APK, and it skips the desktop jobs.
+# This is the "only v8a" variant; the release workflow produces a universal APK.
 
 on:
   push:

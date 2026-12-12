@@ -2,12 +2,12 @@ package com.drdisagree.teledrive.presentation.duplicates
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.drdisagree.teledrive.core.common.AppResult
 import com.drdisagree.teledrive.domain.model.DriveFile
 import com.drdisagree.teledrive.domain.model.DuplicateGroup
 import com.drdisagree.teledrive.domain.repository.FileRepository
 import com.drdisagree.teledrive.domain.repository.IgnoreRepository
 import com.drdisagree.teledrive.domain.repository.TrashRepository
-import com.drdisagree.teledrive.presentation.common.Formatters
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -161,26 +161,39 @@ class DuplicateViewModel(
                 .mapNotNull { it.localPath }
                 .toSet()
             val removedIds = removing.map { it.id }
-            val freed = removing.sumOf { it.sizeBytes }
-            withContext(NonCancellable) {
-                removing.forEach { file ->
-                    val path = file.localPath ?: return@forEach
-                    if (path !in keptPaths) {
-                        runCatching { ignoreRepository.addPathOnly(path, file.name, file.contentHash) }
+            var movedToTrash = false
+            try {
+                withContext(NonCancellable) {
+                    // Keep the backup scanner from re-adding a local-only duplicate. This is only
+                    // an ignore marker; the actual remove operation below is always soft-delete.
+                    removing.forEach { file ->
+                        val path = file.localPath ?: return@forEach
+                        if (path !in keptPaths) {
+                            runCatching {
+                                ignoreRepository.addPathOnly(path, file.name, file.contentHash)
+                            }
+                        }
+                    }
+                    movedToTrash = when (trashRepository.moveFilesToTrash(removedIds)) {
+                        is AppResult.Success -> true
+                        is AppResult.Failure -> false
                     }
                 }
-                if (removedIds.isNotEmpty()) trashRepository.moveFilesToTrash(removedIds)
-            }
-            working.value = false
-            refresh.update { it + 1 }
-            if (removedIds.isNotEmpty()) {
-                _messages.tryEmit(
-                    DuplicateMessage(
-                        text = "${removedIds.size} moved to Trash · " +
-                                "${Formatters.bytes(freed)} freed · won't upload again",
-                        undoIds = removedIds
+                if (movedToTrash && removedIds.isNotEmpty()) {
+                    _messages.tryEmit(
+                        DuplicateMessage(
+                            text = "${removedIds.size} duplicate(s) moved to Trash · won't upload again",
+                            undoIds = removedIds
+                        )
                     )
-                )
+                } else if (removedIds.isNotEmpty()) {
+                    _messages.tryEmit(DuplicateMessage("Could not move duplicates to Trash"))
+                }
+            } catch (_: Throwable) {
+                _messages.tryEmit(DuplicateMessage("Could not move duplicates to Trash"))
+            } finally {
+                working.value = false
+                refresh.update { it + 1 }
             }
         }
     }

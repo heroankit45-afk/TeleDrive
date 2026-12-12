@@ -43,10 +43,9 @@ android {
         }
     }
 
-    // Keep only the languages the app itself is translated into. Libraries ship strings for
-    // dozens more locales that the app could never show anyway.
+    // This Android-only build ships the English resource set only.
     androidResources {
-        localeFilters += listOf("en", "es", "in", "id", "it", "pt-rBR", "ru", "zh-rCN")
+        localeFilters += listOf("en")
     }
 
     // Signing: KEYSTORE_* environment variables win when set; otherwise the personal key in

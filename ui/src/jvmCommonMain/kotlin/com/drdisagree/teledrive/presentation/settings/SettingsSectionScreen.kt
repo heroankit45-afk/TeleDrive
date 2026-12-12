@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.drdisagree.teledrive.core.telegram.TelegramConnectionState
-import com.drdisagree.teledrive.domain.model.AppLanguage
 import com.drdisagree.teledrive.domain.model.AppTheme
 import com.drdisagree.teledrive.domain.model.LauncherIcon
 import com.drdisagree.teledrive.domain.model.LayoutDensity
@@ -79,15 +78,6 @@ import com.drdisagree.teledrive.resources.common_back
 import com.drdisagree.teledrive.resources.common_clear
 import com.drdisagree.teledrive.resources.common_free_space
 import com.drdisagree.teledrive.resources.common_storage_channels
-import com.drdisagree.teledrive.resources.language_chinese
-import com.drdisagree.teledrive.resources.language_english
-import com.drdisagree.teledrive.resources.language_indonesian
-import com.drdisagree.teledrive.resources.language_italian
-import com.drdisagree.teledrive.resources.language_labels
-import com.drdisagree.teledrive.resources.language_portuguese_br
-import com.drdisagree.teledrive.resources.language_russian
-import com.drdisagree.teledrive.resources.language_spanish
-import com.drdisagree.teledrive.resources.language_system
 import com.drdisagree.teledrive.resources.launcher_icon_labels
 import com.drdisagree.teledrive.resources.lock_timeout_labels
 import com.drdisagree.teledrive.resources.rebuild_indexed_files
@@ -157,7 +147,6 @@ import com.drdisagree.teledrive.resources.settings_grid_view
 import com.drdisagree.teledrive.resources.settings_hidden_shortcut
 import com.drdisagree.teledrive.resources.settings_hides_app_screenshots_screen
 import com.drdisagree.teledrive.resources.settings_key_backup_stored
-import com.drdisagree.teledrive.resources.settings_language
 import com.drdisagree.teledrive.resources.settings_liquid_glass
 import com.drdisagree.teledrive.resources.settings_liquid_glass_battery_saver
 import com.drdisagree.teledrive.resources.settings_liquid_glass_battery_saver_summary
@@ -333,7 +322,6 @@ fun SettingsSectionScreen(
                         viewModel = viewModel,
                         onOpenProxy = onOpenProxy
                     )
-                    SettingsSectionType.ABOUT -> AboutSection(state, viewModel)
                 }
                 Spacer(Modifier.height(24.dp + padding.calculateBottomPadding()))
             }
@@ -1029,7 +1017,6 @@ private fun AppearanceSection(state: SettingsUiState, viewModel: SettingsViewMod
     val prefs = state.preferences
     val capabilities = LocalPlatformCapabilities.current
     var showThemeDialog by remember { mutableStateOf(false) }
-    var showLanguageDialog by remember { mutableStateOf(false) }
     val iconOptions = LocalLauncherIconOptions.current
     val iconLabels = LauncherIcon.entries.zip(stringArrayResource(Res.array.launcher_icon_labels)).toMap()
     var showStyleDialog by remember { mutableStateOf(false) }
@@ -1052,18 +1039,6 @@ private fun AppearanceSection(state: SettingsUiState, viewModel: SettingsViewMod
         )
     }
 
-    if (showLanguageDialog) {
-        ChoiceDialog(
-            title = stringResource(Res.string.settings_language),
-            options = AppLanguage.entries.zip(stringArrayResource(Res.array.language_labels)),
-            selected = prefs.language,
-            onSelect = { choice ->
-                showLanguageDialog = false
-                viewModel.update { it.copy(language = choice) }
-            },
-            onDismiss = { showLanguageDialog = false }
-        )
-    }
 
     if (showStyleDialog) {
         ChoiceDialog(
@@ -1132,22 +1107,6 @@ private fun AppearanceSection(state: SettingsUiState, viewModel: SettingsViewMod
                 checked = prefs.pureBlack,
                 enabled = prefs.theme != AppTheme.LIGHT,
                 onChange = { value -> viewModel.update { it.copy(pureBlack = value) } }
-            )
-        }
-        add {
-            SettingsClickRow(
-                title = stringResource(Res.string.settings_language),
-                subtitle = when (prefs.language) {
-                    AppLanguage.SYSTEM -> stringResource(Res.string.language_system)
-                    AppLanguage.ENGLISH -> stringResource(Res.string.language_english)
-                    AppLanguage.RUSSIAN -> stringResource(Res.string.language_russian)
-                    AppLanguage.PORTUGUESE_BR -> stringResource(Res.string.language_portuguese_br)
-                    AppLanguage.CHINESE_SIMPLIFIED -> stringResource(Res.string.language_chinese)
-                    AppLanguage.SPANISH -> stringResource(Res.string.language_spanish)
-                    AppLanguage.INDONESIAN -> stringResource(Res.string.language_indonesian)
-                    AppLanguage.ITALIAN -> stringResource(Res.string.language_italian)
-                },
-                onClick = { showLanguageDialog = true }
             )
         }
         add(visible = liquidGlassSupported) {

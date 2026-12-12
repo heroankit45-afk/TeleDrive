@@ -1,11 +1,9 @@
 package com.drdisagree.teledrive.desktop.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import com.drdisagree.teledrive.desktop.BuildInfo
 import com.drdisagree.teledrive.desktop.files.DesktopFileRevealer
 import com.drdisagree.teledrive.desktop.files.DesktopStandardFolderPaths
 import com.drdisagree.teledrive.presentation.platform.DeleteConsentLauncher
@@ -14,8 +12,6 @@ import com.drdisagree.teledrive.presentation.platform.FilePicker
 import com.drdisagree.teledrive.presentation.platform.FileSharer
 import com.drdisagree.teledrive.presentation.platform.FolderPicker
 import com.drdisagree.teledrive.presentation.platform.ImagePicker
-import com.drdisagree.teledrive.presentation.platform.LocalAppIcon
-import com.drdisagree.teledrive.presentation.platform.LocalAppVersion
 import com.drdisagree.teledrive.presentation.platform.LocalDeleteConsentLauncher
 import com.drdisagree.teledrive.presentation.platform.LocalDeviceOwnerGate
 import com.drdisagree.teledrive.presentation.platform.LocalDownloadLocationConfigurable
@@ -45,7 +41,6 @@ import com.drdisagree.teledrive.resources.backup_folder_documents
 import com.drdisagree.teledrive.resources.backup_folder_downloads
 import com.drdisagree.teledrive.resources.backup_folder_pictures
 import com.drdisagree.teledrive.resources.common_category_videos
-import com.drdisagree.teledrive.resources.ic_launcher
 import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
@@ -53,7 +48,6 @@ import java.io.File
 import java.net.URI
 import javax.swing.JFileChooser
 import kotlin.concurrent.thread
-import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
 
 @Composable
@@ -164,16 +158,7 @@ fun ProvideDesktopPlatformActions(content: @Composable () -> Unit) {
         DeviceOwnerGate { _, _, _, onConfirmed -> onConfirmed() }
     }
 
-    val appIcon: @Composable (Modifier) -> Unit = { modifier ->
-        Image(
-            painter = painterResource(Res.drawable.ic_launcher),
-            contentDescription = null,
-            modifier = modifier
-        )
-    }
-
     CompositionLocalProvider(
-        LocalAppIcon provides appIcon,
         LocalStandardFolders provides standardFolders,
         LocalUrlOpener provides urlOpener,
         LocalTelegramLinkOpener provides telegramLinkOpener,
@@ -186,7 +171,6 @@ fun ProvideDesktopPlatformActions(content: @Composable () -> Unit) {
         LocalPermissionRequester provides permissionRequester,
         LocalSystemScreens provides systemScreens,
         LocalDeviceOwnerGate provides deviceOwnerGate,
-        LocalAppVersion provides BuildInfo.VERSION,
         LocalDownloadLocationConfigurable provides true,
         LocalPlatformScreens provides DesktopPlatformScreens,
         LocalFileRevealer provides fileRevealer,

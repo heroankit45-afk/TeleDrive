@@ -61,6 +61,62 @@ class MediaStoreDownloadWriter(
         StatFs(Environment.getExternalStorageDirectory().path).availableBytes
     }.getOrNull()
 
+    /** Reuse a matching Downloads/TeleDrive copy instead of writing another copy. */
+    override fun findCopy(
+        fileName: String,
+        folderPath: String?,
+        sizeBytes: Long,
+        contentHash: String
+    ): String? = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            findThroughMediaStore(fileName, folderPath, sizeBytes, contentHash)
+        } else {
+            FileCopyFinder.find(directoryFor(folderPath), fileName, sizeBytes, contentHash)
+        }
+    }.onFailure { SafeLog.w(TAG, "Could not look for an existing copy", it) }.getOrNull()
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun findThroughMediaStore(
+        fileName: String,
+        folderPath: String?,
+        sizeBytes: Long,
+        contentHash: String
+    ): String? {
+        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val path = relativePath(folderPath)
+        val expectedNames = setOf(fileName, FileNameUtils.sanitize(fileName))
+        val resolver = context.contentResolver
+        val candidates = resolver.query(
+            collection,
+            arrayOf(
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.DATA
+            ),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?) AND ${MediaStore.MediaColumns.SIZE} = ?",
+            arrayOf(path, "$path/", sizeBytes.toString()),
+            null
+        )?.use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(1) ?: continue
+                    if (expectedNames.none { FileNameUtils.isCopyOf(name, it) }) continue
+                    val dataPath = cursor.getString(2) ?: continue
+                    val uri = android.content.ContentUris.withAppendedId(collection, cursor.getLong(0))
+                    add(Triple(name, uri, dataPath))
+                }
+            }
+        }.orEmpty()
+
+        return candidates
+            .sortedBy { it.first.length }
+            .firstOrNull { (_, uri, _) ->
+                resolver.openInputStream(uri)?.let(Hashing::sha256)
+                    ?.equals(contentHash, ignoreCase = true) == true
+            }
+            ?.third
+    }
+
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun writeThroughMediaStore(
         fileName: String,

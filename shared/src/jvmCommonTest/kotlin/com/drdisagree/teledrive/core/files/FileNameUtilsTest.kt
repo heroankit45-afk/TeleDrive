@@ -34,6 +34,14 @@ class FileNameUtilsTest {
     }
 
     @Test
+    fun `copy name matching accepts only numbered siblings`() {
+        assertEquals(true, FileNameUtils.isCopyOf("photo.jpg", "photo.jpg"))
+        assertEquals(true, FileNameUtils.isCopyOf("photo (2).jpg", "photo.jpg"))
+        assertEquals(false, FileNameUtils.isCopyOf("photo (x).jpg", "photo.jpg"))
+        assertEquals(false, FileNameUtils.isCopyOf("photo-old.jpg", "photo.jpg"))
+    }
+
+    @Test
     fun `extension and base name helpers`() {
         assertEquals("jpg", FileNameUtils.extensionOf("a.b.jpg"))
         assertEquals("a.b", FileNameUtils.baseNameOf("a.b.jpg"))

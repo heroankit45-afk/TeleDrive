@@ -465,6 +465,12 @@ class TransferExecutor(
         val entity = fileDao.byId(fileId)
             ?: return TransferOutcome.Failed(messages.fileRecordMissing)
 
+        // If the user already has these exact bytes in the destination folder, link the local
+        // copy to this file record and finish the transfer without downloading or duplicating it.
+        if (transfer.localPath == null) {
+            reuseExistingCopy(transfer, entity)?.let { return it }
+        }
+
         if (filePartDao.countOf(entity.id) > 1) return downloadInParts(transfer, entity)
 
         val remoteFileId = entity.remoteFileId
@@ -575,6 +581,20 @@ class TransferExecutor(
         } catch (e: TelegramException) {
             TransferOutcome.Failed(e.message, e.retryAfterSeconds)
         }
+    }
+
+    private suspend fun reuseExistingCopy(
+        transfer: TransferEntity,
+        entity: FileEntity
+    ): TransferOutcome? {
+        val contentHash = entity.contentHash ?: return null
+        val folderPath = folderPathResolver.pathOf(entity.folderId)
+        val existing = withContext(Dispatchers.IO) {
+            downloadWriter.findCopy(entity.name, folderPath, entity.sizeBytes, contentHash)
+        } ?: return null
+        fileDao.setLocalPath(entity.id, existing)
+        transferDao.setCompleted(transfer.id, System.currentTimeMillis())
+        return TransferOutcome.Completed
     }
 
     private suspend fun finishParts(

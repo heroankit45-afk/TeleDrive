@@ -19,4 +19,12 @@ interface DownloadWriter {
     ): PartialDownload?
 
     fun freeBytes(folderPath: String?): Long?
+
+    /** Returns a byte-identical existing copy, if the platform can safely locate one. */
+    fun findCopy(
+        fileName: String,
+        folderPath: String?,
+        sizeBytes: Long,
+        contentHash: String
+    ): String? = null
 }

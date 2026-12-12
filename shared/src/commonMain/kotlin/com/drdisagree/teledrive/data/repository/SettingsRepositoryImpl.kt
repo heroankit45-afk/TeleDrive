@@ -7,7 +7,6 @@ import com.drdisagree.teledrive.core.crypto.CredentialCipher
 import kotlin.io.encoding.Base64
 import com.drdisagree.teledrive.core.telegram.TelegramCredentials
 import com.drdisagree.teledrive.data.local.preferences.PreferenceKeys
-import com.drdisagree.teledrive.domain.model.AppLanguage
 import com.drdisagree.teledrive.domain.model.FileSortField
 import com.drdisagree.teledrive.domain.model.ThemeColor
 import com.drdisagree.teledrive.domain.model.UserPreferences
@@ -105,7 +104,6 @@ class SettingsRepositoryImpl(
             keyBackupCreated = this[PreferenceKeys.KEY_BACKUP_CREATED]
                 ?: defaults.keyBackupCreated,
             theme = enumOrDefault(this[PreferenceKeys.THEME], defaults.theme),
-            language = AppLanguage.fromCode(this[PreferenceKeys.LANGUAGE]),
             launcherIcon = enumOrDefault(this[PreferenceKeys.LAUNCHER_ICON], defaults.launcherIcon),
             themeColor = this[PreferenceKeys.THEME_COLOR]
                 ?.let { runCatching { enumValueOf<ThemeColor>(it) }.getOrNull() }
@@ -134,16 +132,6 @@ class SettingsRepositoryImpl(
                 ?: defaults.showArchivedFiles,
             showRecentFiles = this[PreferenceKeys.SHOW_RECENT_FILES] ?: defaults.showRecentFiles,
             linkPreviews = this[PreferenceKeys.LINK_PREVIEWS] ?: defaults.linkPreviews,
-            inAppUpdatesEnabled = this[PreferenceKeys.IN_APP_UPDATES_ENABLED]
-                ?: defaults.inAppUpdatesEnabled,
-            updateCheckEnabled = this[PreferenceKeys.UPDATE_CHECK_ENABLED]
-                ?: defaults.updateCheckEnabled,
-            lastUpdateCheckAt = this[PreferenceKeys.LAST_UPDATE_CHECK_AT]
-                ?: defaults.lastUpdateCheckAt,
-            notifiedUpdateVersion = this[PreferenceKeys.NOTIFIED_UPDATE_VERSION]
-                ?: defaults.notifiedUpdateVersion,
-            skippedUpdateVersion = this[PreferenceKeys.SKIPPED_UPDATE_VERSION]
-                ?: defaults.skippedUpdateVersion,
             proxyEnabled = this[PreferenceKeys.PROXY_ENABLED] ?: defaults.proxyEnabled,
             activeProxyId = this[PreferenceKeys.ACTIVE_PROXY_ID] ?: defaults.activeProxyId,
             textPreviewScale = this[PreferenceKeys.TEXT_PREVIEW_SCALE]
@@ -208,7 +196,6 @@ class SettingsRepositoryImpl(
         this[PreferenceKeys.KEY_BACKUP_CREATED] = prefs.keyBackupCreated
         this[PreferenceKeys.FOLDER_OWNERSHIP_REPAIRED] = prefs.folderOwnershipRepaired
         this[PreferenceKeys.THEME] = prefs.theme.name
-        this[PreferenceKeys.LANGUAGE] = prefs.language.code
         this[PreferenceKeys.LAUNCHER_ICON] = prefs.launcherIcon.name
         val themeColor = prefs.themeColor
         if (themeColor != null) {
@@ -231,11 +218,6 @@ class SettingsRepositoryImpl(
         this[PreferenceKeys.SHOW_ARCHIVED_FILES] = prefs.showArchivedFiles
         this[PreferenceKeys.SHOW_RECENT_FILES] = prefs.showRecentFiles
         this[PreferenceKeys.LINK_PREVIEWS] = prefs.linkPreviews
-        this[PreferenceKeys.IN_APP_UPDATES_ENABLED] = prefs.inAppUpdatesEnabled
-        this[PreferenceKeys.UPDATE_CHECK_ENABLED] = prefs.updateCheckEnabled
-        this[PreferenceKeys.LAST_UPDATE_CHECK_AT] = prefs.lastUpdateCheckAt
-        this[PreferenceKeys.NOTIFIED_UPDATE_VERSION] = prefs.notifiedUpdateVersion
-        this[PreferenceKeys.SKIPPED_UPDATE_VERSION] = prefs.skippedUpdateVersion
         this[PreferenceKeys.PROXY_ENABLED] = prefs.proxyEnabled
         this[PreferenceKeys.ACTIVE_PROXY_ID] = prefs.activeProxyId
         this[PreferenceKeys.TEXT_PREVIEW_SCALE] = prefs.textPreviewScale

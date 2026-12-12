@@ -16,9 +16,10 @@ One command builds the signed universal Android release APK (`arm64-v8a`, `armea
 ## Build
 
 ```bash
-./gradlew :android:assembleRelease        # Linux / macOS
-gradlew.bat :android:assembleRelease      # Windows
+./gradlew :android:assembleRelease
 ```
+
+The same Android-only Gradle task can be run from Windows with `gradlew.bat :android:assembleRelease`.
 
 The universal Android APK is written to `android/build/outputs/apk/release/`, as the file ending in
 `universal-release.apk`.
