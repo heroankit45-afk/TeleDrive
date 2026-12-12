@@ -120,8 +120,9 @@ the UI toggle says encryption is on. The zip mitigates this with a red `KeyBacku
 |---|---|---|---|
 | Crypto primitives | ✅ | identical `StreamCrypto`/`KeystoreManager`/`PassphraseKdf` | identical (48/48 executable checks passed on zip) |
 | Download integrity | ✅ | size + SHA‑256 (fork later added this too) | size + SHA‑256, separate "verify failed" message |
-| **FileProvider scope** | ❌ zip worse | `files/` scoped? → fork has `4129dbab` **fix: scoped paths** | **`file_paths.xml` exposes `files/` roots incl. `keys/`, DB, TDLib data** (fix landed upstream *after* zip) |
-| External link scheme filter | ✅ fork | `OpenLink.kt` restricts to http/https (`b9dfd68c`) | `PreviewScreen.openUrl()` **no scheme check** (reachable only via PDF links, which do filter) |
+| **FileProvider scope** | ✅ both scoped (corrected) | `cache .`, `imports/`, `notes/` — **no `files/` root** | same three + `previews/`, `drive-photos/` — **no `files/` root** |
+| **Wipe vs. real dirs** | ❌ zip buggy | wipes `filesDir/imports,previews,notes` — all three are real (`previews` also duplicated under `cacheDir`) | wipes `filesDir/imports,previews,notes,logs,drive-photos`; `logs` **is** real (in `filesDir`) but `drive-photos` is in **`cacheDir`** → miss; also never clears `cacheDir/previews` or `cache/upload-thumbs` (fixed upstream in `ea4f2166c`) |
+| External link scheme filter | ✅ both | `OpenLink.kt` restricts to http/https | same `OpenLink.kt` (identical body) **plus** `PdfPreview` link guard (`b9dfd68c`); `PreviewScreen.openUrl()` still unguarded in both |
 | **Ignore list trust** | ✅ n/a fork | does not exist → no cloud-controlled skip list | **forged plaintext `ig`/`ig2` in folder doc can suppress uploads** (no HMAC, no author check) |
 | **Ignore list privacy** | ✅ n/a fork | – | plaintext absolute paths on Telegram unless a key backup exists |
 | Backup integrity check | ✅ | `backup_sessions` (same) | same + `restoreIgnoredRows` |
@@ -274,8 +275,10 @@ orphan. Your fork's dead code is the opposite kind: **features that exist but th
 1. **Never enable `encryptFiles` before creating the passphrase backup** — otherwise uploads are
    plaintext while the toggle reads ON. (Both apps.)
 2. In the zip, treat the **ignore list as public** unless a key backup exists.
-3. If you need encrypted-PDF support, the zip is the only one that has it — but backport the
-   **FileProvider scoping** (`4129dbab`) and the **scheme filter** (`b9dfd68c`) at the same time.
+3. If you need encrypted-PDF support, the zip is the only one that has it. **Correction:** the
+   FileProvider scoping (`4129dbab`) is **already in the zip** (zip has no `files/` root entry; it
+   only adds `previews/` + `drive-photos/`), and the link scheme filter (`b9dfd68c`) is in the zip
+   too. Nothing to backport there; the remaining zip-side gap is the *wipe-list* bug (`ea4f2166c`).
 4. For thumbnails: if `encryptThumbnails` is ever turned off, **clear `cache/thumbnails` manually**
    (neither app does it on toggle).
 5. For desktop downloads: pin the download root (canonical-path check) before using zip's
@@ -291,5 +294,10 @@ orphan. Your fork's dead code is the opposite kind: **features that exist but th
   `scripts/zip-audit/` — 48/48 crypto checks, 5 naming defects, zip-bomb 20 KiB→20 MiB,
   `bytes=-0` inverted `Content-Range`, `..` download escape.
 * Full file diff: `scripts/zip-diff-complete.md` (231 entries) + `scripts/zip-diff-files.tsv`.
-* Upstream post-zip fixes: `4129dbab` (FileProvider), `b9dfd68c` (link schemes), `dbdf5651`
-  (preview names), `34c7e7d9` (hash verify), `ce2692ed` (file-id migration).
+* Upstream fixes **present in the zip** (verified by matching added lines against zip sources):
+  `4129dbab` (FileProvider scoping), `b9dfd68c` (link schemes), `4d1912093` (wipe list v1),
+  `34c7e7d9` (download hash verify), `ebc288a8a` (key-backup ordering), `d515c104e` (PDF thumbnails).
+* Upstream fixes **missing from the zip**: `ea4f2166c` (wipe-list correction), `dbdf5651` (preview
+  name byte cap), `28b36258` + `ce2692ed` (file-id format migration), `41637ab7e`/`b1f3f5d22`
+  (merged/left-deleted folders), plus all UI work (`a13b33675` pure black, `5c06d5b0e`, …).
+  Full per-commit table: `scripts/upstream-improvements-and-ignore-hardening.md` §2.
