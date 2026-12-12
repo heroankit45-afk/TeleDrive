@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.drdisagree.teledrive.core.files.MimeTypes
 import com.drdisagree.teledrive.core.media.ThumbnailModel
-import com.drdisagree.teledrive.core.media.ThumbnailSupport
 import com.drdisagree.teledrive.domain.model.FileCategory
 import com.drdisagree.teledrive.domain.model.TransferTask
 import com.drdisagree.teledrive.presentation.components.iconFor
@@ -34,7 +33,7 @@ fun TransferThumbnail(
         FileCategory.fromMimeType(MimeTypes.fromFileName(transfer.displayName))
     }
     val canHaveThumbnail = transfer.fileId != null &&
-            ThumbnailSupport.supports(transfer.displayName, MimeTypes.fromFileName(transfer.displayName))
+            (category == FileCategory.IMAGE || category == FileCategory.VIDEO || MimeTypes.isApk(MimeTypes.fromFileName(transfer.displayName), transfer.displayName))
     var failed by remember(transfer.fileId) { mutableStateOf(false) }
 
     Box(
@@ -55,7 +54,7 @@ fun TransferThumbnail(
             )
         } else {
             Icon(
-                imageVector = iconFor(transfer.displayName),
+                imageVector = iconFor(category),
                 contentDescription = null,
                 modifier = Modifier.size(22.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant

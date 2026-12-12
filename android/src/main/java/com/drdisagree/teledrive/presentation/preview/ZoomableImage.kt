@@ -11,7 +11,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import coil3.request.ImageRequest
-import com.drdisagree.teledrive.core.common.SafeLog
 import com.drdisagree.teledrive.presentation.components.EmptyState
 import com.drdisagree.teledrive.resources.Res
 import com.drdisagree.teledrive.resources.preview_image_undecodable
@@ -46,10 +45,7 @@ fun ZoomableImage(
     val request = remember(model) {
         ImageRequest.Builder(context)
             .data(model)
-            .listener(onError = { _, result ->
-                SafeLog.w(TAG, "Image decode failed", result.throwable)
-                undecodable = true
-            })
+            .listener(onError = { _, _ -> undecodable = true })
             .build()
     }
 
@@ -64,5 +60,4 @@ fun ZoomableImage(
     )
 }
 
-private const val TAG = "ZoomableImage"
 private const val MAX_ZOOM = 6f

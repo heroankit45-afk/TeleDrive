@@ -1,0 +1,128 @@
+name: ARM64 APK
+
+# Builds a single-ABI (arm64-v8a) release APK for the branch, verifies the
+# native libraries and the signing certificate, and commits the APK to apk/ so
+# it can be downloaded straight from the repository.
+#
+# This is the "only v8a" variant; the release workflow produces a universal APK.
+
+on:
+  push:
+    branches: ["arena/**"]
+    paths-ignore:
+      - "apk/**"
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arm64-apk-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: arm64-v8a release APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # media3 does not publish its FFmpeg extension, so it is compiled here and
+      # installed into the local Maven repository the build resolves against.
+      - name: Build FFmpeg audio decoder
+        uses: ./.github/actions/build-ffmpeg-decoder
+
+      - name: Assemble arm64-v8a release APK
+        run: |
+          set +e
+          ./gradlew :android:assembleRelease -PwithFfmpegDecoder -PonlyAbi=arm64-v8a > gradle.log 2>&1
+          code=$?
+          grep -E "^e: |error: |FAILURE:|OutOfMemory|What went wrong" -A3 gradle.log | head -n 80 > errors.txt
+          if [ $code -ne 0 ]; then
+            if [ -s errors.txt ]; then
+              split -b 3800 errors.txt chunk_
+              for c in chunk_*; do echo "::error::$(cat "$c")"; done
+            else
+              echo "::error::$(tail -n 40 gradle.log)"
+            fi
+            tail -n 120 gradle.log
+          fi
+          exit $code
+
+      - name: Verify architecture and signing certificate
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          trap 'echo "::error::APK verification failed at line $LINENO: $BASH_COMMAND"' ERR
+          version=$(grep -oP '^appVersion = "\K[^"]+' gradle/libs.versions.toml)
+          apk=$(find android/build/outputs/apk/release -name "*${version}-arm64-v8a-release.apk" -print -quit)
+          if [ -z "$apk" ]; then
+            echo "::error::No arm64-v8a release APK found"
+            find android/build/outputs -type f
+            exit 1
+          fi
+          echo "APK found: $apk ($(du -h "$apk" | cut -f1))"
+
+          libs=$(unzip -Z1 "$apk" | grep '^lib/.*\.so$' || true)
+          echo "Native libraries:"; echo "$libs"
+          if ! echo "$libs" | grep -q '^lib/arm64-v8a/'; then
+            echo "::error::APK is missing arm64-v8a native libraries"
+            exit 1
+          fi
+          for abi in armeabi-v7a x86 x86_64; do
+            if echo "$libs" | grep -q "^lib/${abi}/"; then
+              echo "::error::APK unexpectedly contains ${abi} libraries"
+              exit 1
+            fi
+          done
+
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          if [ ! -x "$signer" ]; then echo "::error::Android apksigner not found"; exit 1; fi
+          "$signer" verify --verbose --print-certs "$apk"
+          expected_cert="be8e588dadc1af52d7d64b3753d7bd69aee0227e10d89ad3986a07ed0af88e36"
+          new_cert=$(python3 scripts/apk_signing_certificate.py "$apk")
+          if [ "$new_cert" != "$expected_cert" ]; then
+            echo "::error::APK signing certificate ($new_cert) does not match personal key ($expected_cert)"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TeleDrive-arm64-v8a-release
+          path: android/build/outputs/apk/release/*arm64-v8a-release.apk
+          if-no-files-found: error
+
+      - name: Commit APK to the branch
+        run: |
+          set +e
+          report() { echo "::error::$1"; }
+          trap 'report "line $LINENO failed: $BASH_COMMAND"' ERR
+          version=$(grep -oP '^appVersion = "\K[^"]+' gradle/libs.versions.toml)
+          cp android/build/outputs/apk/release/*arm64-v8a-release.apk "/tmp/TeleDrive-${version}-arm64-v8a.apk"
+          rm -f gradle.log errors.txt chunk_*
+          git config user.name "github-actions[bot]"
+          git config user.email "41898237+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3; do
+            git fetch -q --depth=20 origin "${GITHUB_REF_NAME}" || { report "fetch failed"; sleep 5; continue; }
+            if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+              report "Branch changed since this build started; refusing to publish a stale APK"
+              exit 1
+            fi
+            git reset -q --hard FETCH_HEAD
+            mkdir -p apk
+            cp "/tmp/TeleDrive-${version}-arm64-v8a.apk" "apk/TeleDrive-${version}-arm64-v8a.apk"
+            git add "apk/TeleDrive-${version}-arm64-v8a.apk"
+            git commit -q -m "apk: TeleDrive ${version} arm64-v8a" && break
+            sleep 5
+          done
+          git push origin "HEAD:${GITHUB_REF_NAME}"

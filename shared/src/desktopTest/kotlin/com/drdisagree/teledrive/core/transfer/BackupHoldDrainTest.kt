@@ -25,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.drdisagree.teledrive.domain.repository.IgnoreRepository
 
 class BackupHoldDrainTest {
 
@@ -153,14 +154,18 @@ class BackupHoldDrainTest {
             filePartDao = database.filePartDao(),
             partUploader = PartUploader(
                 unused(), unused(), database.filePartDao(), codec, StreamCrypto(), unused(),
-                unused(), unused<DispatcherProvider>()
+                unused(), unused<DispatcherProvider>(),
+                ApkIconUploader(unused(), unused(), StreamCrypto(), unused(), unused())
             ),
             partDownloader = PartDownloader(
                 unused(), database.filePartDao(), StreamCrypto(), unused(), unused()
             ),
-            previewUploader = testPreviewUploader(database),
+            apkIconUploader = ApkIconUploader(unused(), unused(), StreamCrypto(), unused(), unused()),
             localCopyDeleter = unused(),
-            uploadVerifier = UploadVerifier(unused(), StreamCrypto(), unused())
+            uploadVerifier = UploadVerifier(unused(), StreamCrypto(), unused()),
+            ignoreRepository = object : IgnoreRepository by unused() {
+                override suspend fun isIgnored(path: String?, name: String, sizeBytes: Long) = false
+            }
         )
         return TransferQueueDrainer(
             transferDao = transfers,

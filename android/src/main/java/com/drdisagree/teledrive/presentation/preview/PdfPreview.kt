@@ -4,17 +4,31 @@ import android.graphics.Color
 import android.graphics.RectF
 import android.graphics.pdf.PdfRenderer
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,7 +55,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
@@ -54,10 +71,20 @@ import com.drdisagree.teledrive.presentation.common.add
 import com.drdisagree.teledrive.presentation.components.ErrorState
 import com.drdisagree.teledrive.presentation.components.LoadingState
 import com.drdisagree.teledrive.resources.Res
+import com.drdisagree.teledrive.resources.common_cancel
+import com.drdisagree.teledrive.resources.preview_pdf_password_title
+import com.drdisagree.teledrive.resources.preview_pdf_password_message
+import com.drdisagree.teledrive.resources.preview_pdf_password_label
+import com.drdisagree.teledrive.resources.preview_pdf_password_wrong
+import com.drdisagree.teledrive.resources.preview_pdf_unlock
+import com.drdisagree.teledrive.resources.preview_pdf_show_password
+import com.drdisagree.teledrive.resources.preview_pdf_hide_password
 import com.drdisagree.teledrive.resources.preview_page_number
 import com.drdisagree.teledrive.resources.preview_pdf_open_failed
-import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -69,41 +96,73 @@ import org.jetbrains.compose.resources.stringResource
  * visible.
  */
 @Composable
-fun PdfPreview(path: String, modifier: Modifier = Modifier) {
+fun PdfPreview(path: String, isActivePage: Boolean = true, modifier: Modifier = Modifier) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val scale = remember(path) { Animatable(1f) }
     val offset = remember(path) { Animatable(Offset.Zero, Offset.VectorConverter) }
     var viewport by remember(path) { mutableStateOf(IntSize.Zero) }
-    val rendererState = remember(path) { mutableStateOf<PdfRenderer?>(null) }
+    var result by remember(path) { mutableStateOf<PdfOpenResult?>(null) }
+    var wrongPassword by remember(path) { mutableStateOf(false) }
+    var showDialog by remember(path) { mutableStateOf(true) }
+    val disposed = remember(path) { AtomicBoolean(false) }
+    val opening = remember(path) { AtomicBoolean(false) }
     val renderMutex = remember(path) { Mutex() }
-    val error = remember(path) { mutableStateOf<String?>(null) }
 
-    val openFailedMessage = stringResource(Res.string.preview_pdf_open_failed)
+    fun open(password: String?) {
+        if (!opening.compareAndSet(false, true)) return
+        result = null
+        scope.launch(Dispatchers.IO) {
+            val opened = openPdfDocument(path, password)
+            // A document opened after navigation must still be closed even if this job was cancelled.
+            withContext(NonCancellable + Dispatchers.Main.immediate) {
+                opening.set(false)
+                if (disposed.get() || !scope.isActive) {
+                    (opened as? PdfOpenResult.Open)?.handle?.close()
+                } else {
+                    wrongPassword = password != null && opened == PdfOpenResult.PasswordRequired
+                    result = opened
+                }
+            }
+        }
+    }
+
     DisposableEffect(path) {
-        try {
-            val descriptor = ParcelFileDescriptor.open(
-                File(path),
-                ParcelFileDescriptor.MODE_READ_ONLY
-            )
-            rendererState.value = PdfRenderer(descriptor)
-        } catch (_: Exception) {
-            error.value = openFailedMessage
-        }
+        open(null)
         onDispose {
-            runCatching { rendererState.value?.close() }
-            rendererState.value = null
+            disposed.set(true)
+            runCatching { (result as? PdfOpenResult.Open)?.handle?.close() }
         }
     }
 
-    error.value?.let {
-        ErrorState(message = it, modifier = modifier)
-        return
+    val current = result
+    when (current) {
+        null -> {
+            LoadingState(modifier = modifier)
+            return
+        }
+        PdfOpenResult.Failed -> {
+            ErrorState(message = stringResource(Res.string.preview_pdf_open_failed), modifier = modifier)
+            return
+        }
+        PdfOpenResult.PasswordRequired -> {
+            ErrorState(
+                message = stringResource(Res.string.preview_pdf_password_title),
+                modifier = modifier,
+                onRetry = { showDialog = true }
+            )
+            if (showDialog && isActivePage) {
+                PdfPasswordDialog(
+                    wrongPassword = wrongPassword,
+                    onDismiss = { showDialog = false },
+                    onUnlock = { password -> open(password) }
+                )
+            }
+            return
+        }
+        is PdfOpenResult.Open -> Unit
     }
-    val renderer = rendererState.value ?: run {
-        LoadingState(modifier = modifier)
-        return
-    }
+    val document = current.handle
 
     Box(
         modifier = modifier
@@ -134,26 +193,17 @@ fun PdfPreview(path: String, modifier: Modifier = Modifier) {
                 )
             }
             .pointerInput(path) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent()
-                        if (event.changes.any { it.isConsumed }) break
-                        val pinching = event.changes.count { it.pressed } > 1
-                        if (pinching || scale.value > 1f) {
-                            val target = (scale.value * event.calculateZoom()).coerceIn(1f, MAX_SCALE)
-                            val moved = if (target > 1f) {
-                                clampPdfOffset(offset.value + event.calculatePan(), target, viewport)
-                            } else {
-                                Offset.Zero
-                            }
-                            scope.launch {
-                                launch { scale.snapTo(target) }
-                                launch { offset.snapTo(moved) }
-                            }
-                            event.changes.forEach { if (it.positionChanged()) it.consume() }
-                        }
-                    } while (event.changes.any { it.pressed })
+                detectTransformGestures(panZoomLock = true) { _, pan, zoom, _ ->
+                    val target = (scale.value * zoom).coerceIn(1f, MAX_SCALE)
+                    val moved = if (target > 1f) {
+                        clampPdfOffset(offset.value + pan, target, viewport)
+                    } else {
+                        Offset.Zero
+                    }
+                    scope.launch {
+                        launch { scale.snapTo(target) }
+                        launch { offset.snapTo(moved) }
+                    }
                 }
             }
     ) {
@@ -172,9 +222,9 @@ fun PdfPreview(path: String, modifier: Modifier = Modifier) {
                 .add(top = PreviewTopBarHeight + 8.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(count = renderer.pageCount, key = { it }) { pageIndex ->
+            items(count = document.pageCount, key = { it }) { pageIndex ->
                 PdfPage(
-                    renderer = renderer,
+                    document = document,
                     renderMutex = renderMutex,
                     pageIndex = pageIndex,
                     onJumpToPage = { target ->
@@ -188,25 +238,46 @@ fun PdfPreview(path: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun PdfPage(
-    renderer: PdfRenderer,
+    document: PdfDocumentHandle,
     renderMutex: Mutex,
     pageIndex: Int,
     onJumpToPage: (Int) -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
-    val rendered by produceState<RenderedPage?>(initialValue = null, renderer, pageIndex) {
+    val rendered by produceState<RenderedPage?>(initialValue = null, document, pageIndex) {
         value = withContext(Dispatchers.IO) {
             renderMutex.withLock {
                 runCatching {
-                    renderer.openPage(pageIndex).use { page ->
-                        val scale = TARGET_WIDTH.toFloat() / page.width
-                        val bitmap = createBitmap(
-                            TARGET_WIDTH,
-                            (page.height * scale).toInt().coerceAtLeast(1)
-                        )
-                        bitmap.eraseColor(Color.WHITE)
-                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        RenderedPage(bitmap, linksOf(page))
+                    document.access {
+                        when (document) {
+                            is PdfDocumentHandle.Platform -> document.renderer.openPage(pageIndex).use { page ->
+                                val scale = TARGET_WIDTH.toFloat() / page.width
+                                val bitmap = createBitmap(TARGET_WIDTH, (page.height * scale).toInt().coerceAtLeast(1))
+                                bitmap.eraseColor(Color.WHITE)
+                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                RenderedPage(bitmap, linksOf(page))
+                            }
+                            is PdfDocumentHandle.Protected -> document.document.openPage(pageIndex)?.use { page ->
+                                val width = page.getPageWidthPoint().coerceAtLeast(1)
+                                val height = page.getPageHeightPoint().coerceAtLeast(1)
+                                val targetHeight = (height.toFloat() * TARGET_WIDTH / width).toInt().coerceAtLeast(1)
+                                val bitmap = createBitmap(TARGET_WIDTH, targetHeight)
+                                bitmap.eraseColor(Color.WHITE)
+                                page.renderPageBitmap(bitmap, 0, 0, TARGET_WIDTH, targetHeight, renderAnnot = true)
+                                val links = runCatching {
+                                    page.getPageLinks().map { link ->
+                                        val a = page.mapPageCoordsToDevice(0, 0, TARGET_WIDTH, targetHeight, 0,
+                                            link.bounds.left.toDouble(), link.bounds.top.toDouble())
+                                        val b = page.mapPageCoordsToDevice(0, 0, TARGET_WIDTH, targetHeight, 0,
+                                            link.bounds.right.toDouble(), link.bounds.bottom.toDouble())
+                                        RectF(minOf(a.x, b.x).toFloat(), minOf(a.y, b.y).toFloat(),
+                                            maxOf(a.x, b.x).toFloat(), maxOf(a.y, b.y).toFloat())
+                                            .toLink(TARGET_WIDTH.toFloat(), targetHeight.toFloat(), link.uri, link.destPageIdx)
+                                    }
+                                }.getOrDefault(emptyList())
+                                RenderedPage(bitmap, links)
+                            }
+                        }
                     }
                 }.getOrNull()
             }
@@ -256,6 +327,73 @@ private fun PdfPage(
             )
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PdfPasswordDialog(
+    wrongPassword: Boolean,
+    onDismiss: () -> Unit,
+    onUnlock: (String) -> Unit
+) {
+    // Deliberately not rememberSaveable: never persist the password through saved state.
+    var password by remember { mutableStateOf("") }
+    var visible by remember { mutableStateOf(false) }
+    fun submit() {
+        if (password.isNotEmpty()) {
+            val entered = password
+            password = ""
+            onUnlock(entered)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = { password = ""; onDismiss() },
+        title = { Text(stringResource(Res.string.preview_pdf_password_title)) },
+        text = {
+            Column {
+                Text(
+                    text = stringResource(Res.string.preview_pdf_password_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(16.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(stringResource(Res.string.preview_pdf_password_label)) },
+                    singleLine = true,
+                    isError = wrongPassword,
+                    supportingText = if (wrongPassword) {
+                        { Text(stringResource(Res.string.preview_pdf_password_wrong)) }
+                    } else null,
+                    visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    trailingIcon = {
+                        IconButton(onClick = { visible = !visible }) {
+                            Icon(
+                                imageVector = if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = stringResource(
+                                    if (visible) Res.string.preview_pdf_hide_password else Res.string.preview_pdf_show_password
+                                )
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { submit() }, enabled = password.isNotEmpty(), shapes = ButtonDefaults.shapes()) {
+                Text(stringResource(Res.string.preview_pdf_unlock))
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = { password = ""; onDismiss() }, shapes = ButtonDefaults.shapes()) {
+                Text(stringResource(Res.string.common_cancel))
+            }
+        }
+    )
 }
 
 /**

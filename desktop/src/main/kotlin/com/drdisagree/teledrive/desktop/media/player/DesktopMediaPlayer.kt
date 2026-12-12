@@ -1,6 +1,5 @@
 package com.drdisagree.teledrive.desktop.media.player
 
-import com.drdisagree.teledrive.core.common.SafeLog
 import com.drdisagree.teledrive.presentation.components.glass.GlassDropdownMenu
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -168,7 +167,6 @@ fun DesktopMediaPlayer(
                 }
 
                 override fun error(mediaPlayer: MediaPlayer) {
-                    SafeLog.w(TAG, "VLC playback error")
                     playing = false
                     finished = true
                     buffering = false
@@ -719,7 +717,6 @@ private fun TrackMenuItem(label: String, selected: Boolean, onClick: () -> Unit)
     )
 }
 
-private const val TAG = "DesktopMediaPlayer"
 private const val VOLUME_STEP = 10
 private const val MAX_VOLUME = 200
 private const val CONTROLS_HIDE_DELAY_MS = 3_000L

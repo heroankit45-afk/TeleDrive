@@ -52,3 +52,8 @@ enum class CollectionType(
         emptyMessageRes = Res.string.collection_hidden_empty
     )
 }
+
+/** Classic collections whose rows can be removed from the collection with one tap. */
+val CollectionType.canRemoveFrom: Boolean
+    get() = this == CollectionType.FAVORITES || this == CollectionType.AVAILABLE_OFFLINE ||
+            this == CollectionType.ARCHIVED || this == CollectionType.HIDDEN

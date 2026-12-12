@@ -121,7 +121,6 @@ fun main(args: Array<String>) {
             wifiOnly = prefs.backupWifiOnly,
             chargingOnly = prefs.backupChargingOnly,
             instantBackup = prefs.instantBackupEnabled,
-            updateChecks = prefs.updateCheckEnabled
         )
     }
     val autoStart = getKoin().get<DesktopAutoStart>()

@@ -1,6 +1,5 @@
 package com.drdisagree.teledrive.desktop.ui
 
-import com.drdisagree.teledrive.core.common.SafeLog
 import com.drdisagree.teledrive.presentation.components.glass.GlassDropdownMenu
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -114,9 +113,9 @@ import com.drdisagree.teledrive.presentation.components.RenameDialog
 import com.drdisagree.teledrive.presentation.components.VerticalScrollbar
 import com.drdisagree.teledrive.presentation.platform.LocalFileRevealer
 import com.drdisagree.teledrive.presentation.platform.LocalUrlOpener
-import com.drdisagree.teledrive.presentation.preview.PreviewContent
 import com.drdisagree.teledrive.presentation.preview.DocumentPreview
 import com.drdisagree.teledrive.presentation.preview.SpreadsheetPreview
+import com.drdisagree.teledrive.presentation.preview.PreviewContent
 import com.drdisagree.teledrive.presentation.preview.PreviewViewModel
 import com.drdisagree.teledrive.resources.Res
 import com.drdisagree.teledrive.resources.common_actions
@@ -616,10 +615,7 @@ private fun PreviewPane(
                         contentScale = ContentScale.Fit,
                         onState = { state ->
                             when (state) {
-                                is AsyncImagePainter.State.Error -> {
-                                    SafeLog.w(TAG, "Image decode failed", state.result.throwable)
-                                    undecodable = true
-                                }
+                                is AsyncImagePainter.State.Error -> undecodable = true
                                 is AsyncImagePainter.State.Success ->
                                     imageSize = state.painter.intrinsicSize
 
@@ -649,14 +645,12 @@ private fun PreviewPane(
                 )
             }
 
-            is PreviewContent.Pdf -> DesktopPdfPreview(path = current.path) {
-                OpenExternallyState(
-                    icon = Icons.Filled.PictureAsPdf,
-                    file = file,
-                    path = current.path,
-                    snackbarHostState = snackbarHostState
-                )
-            }
+            is PreviewContent.Pdf -> OpenExternallyState(
+                icon = Icons.Filled.PictureAsPdf,
+                file = file,
+                path = current.path,
+                snackbarHostState = snackbarHostState
+            )
 
             is PreviewContent.Document -> DocumentPreview(
                 content = current.content,
@@ -951,5 +945,4 @@ private fun openExternally(path: String): Boolean = runCatching {
     Desktop.getDesktop().open(target)
 }.isSuccess
 
-private const val TAG = "DesktopPreview"
 private const val MAX_ZOOM = 6f

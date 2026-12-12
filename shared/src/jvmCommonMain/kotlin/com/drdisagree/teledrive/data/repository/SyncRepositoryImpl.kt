@@ -8,6 +8,7 @@ import com.drdisagree.teledrive.core.files.MimeTypes
 import com.drdisagree.teledrive.core.files.NoteStore
 import com.drdisagree.teledrive.core.publish.PublishScheduler
 import com.drdisagree.teledrive.core.telegram.RemoteDocument
+import com.drdisagree.teledrive.core.telegram.RemoteFileIdFormat
 import com.drdisagree.teledrive.core.telegram.TelegramClient
 import com.drdisagree.teledrive.core.telegram.TelegramException
 import com.drdisagree.teledrive.core.transfer.FileParts
@@ -150,7 +151,9 @@ class SyncRepositoryImpl(
             runCatching { folderStateSynchronizer.pull() }
                 .onFailure { SafeLog.w(TAG, "Folder state pull failed", it) }
             folderMerger.mergeDuplicates(chatId)
-            if (folderDao.pendingPublishCount() > 0) publishScheduler.kick()
+            if (folderDao.pendingPublishCount() > 0 ||
+                folderStateSynchronizer.hasPendingIgnoreChanges()
+            ) publishScheduler.kick()
             if (fileDao.fileCount(chatId) == 0) fromSnapshot = applySnapshot(chatId, quiet)
         }
 
@@ -331,7 +334,9 @@ class SyncRepositoryImpl(
             if (documents.any { it.isFolderState() }) {
                 runCatching { folderStateSynchronizer.pull() }
                     .onFailure { SafeLog.w(TAG, "Folder state pull failed", it) }
-                if (folderDao.pendingPublishCount() > 0) publishScheduler.kick()
+                if (folderDao.pendingPublishCount() > 0 ||
+                    folderStateSynchronizer.hasPendingIgnoreChanges()
+                ) publishScheduler.kick()
             }
 
             val files = documents.filter {
@@ -606,18 +611,14 @@ class SyncRepositoryImpl(
                 ReconcileResult.UPDATED
             }
 
-            else -> {
-                val liveId = entity.remoteFileId
-                if (liveId != null && liveId != existing.remoteFileId) {
-                    fileDao.setRemoteFileId(existing.id, liveId)
-                }
-                ReconcileResult.UNCHANGED
-            }
+            else -> ReconcileResult.UNCHANGED
         }
     }
 
     private fun FileEntity.keepingRemoteIdOf(existing: FileEntity): FileEntity =
-        if (remoteUniqueId != null && remoteUniqueId == existing.remoteUniqueId) {
+        if (remoteUniqueId != null && remoteUniqueId == existing.remoteUniqueId &&
+            RemoteFileIdFormat.sameFormat(remoteFileId, existing.remoteFileId)
+        ) {
             copy(remoteFileId = existing.remoteFileId)
         } else {
             this

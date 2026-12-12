@@ -31,6 +31,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.drdisagree.teledrive.domain.repository.IgnoreRepository
 
 class DownloadCacheCleanupTest {
 
@@ -169,14 +170,18 @@ class DownloadCacheCleanupTest {
             filePartDao = database.filePartDao(),
             partUploader = PartUploader(
                 unused(), unused(), database.filePartDao(), codec, StreamCrypto(), unused(),
-                unused(), unused<DispatcherProvider>()
+                unused(), unused<DispatcherProvider>(),
+                ApkIconUploader(unused(), unused(), StreamCrypto(), unused(), unused())
             ),
             partDownloader = PartDownloader(
                 telegram, database.filePartDao(), StreamCrypto(), unused(), dispatchers
             ),
-            previewUploader = testPreviewUploader(database),
+            apkIconUploader = ApkIconUploader(unused(), unused(), StreamCrypto(), unused(), unused()),
             localCopyDeleter = unused(),
-            uploadVerifier = UploadVerifier(telegram, StreamCrypto(), unused())
+            uploadVerifier = UploadVerifier(telegram, StreamCrypto(), unused()),
+            ignoreRepository = object : IgnoreRepository by unused() {
+                override suspend fun isIgnored(path: String?, name: String, sizeBytes: Long) = false
+            }
         )
     }
 }

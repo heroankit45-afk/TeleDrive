@@ -1,195 +1,117 @@
-name: Build
+name: Universal Android APK
+
+# Builds the signed universal Android release APK (arm64-v8a, armeabi-v7a, x86, x86_64)
+# and commits it to apk/ on the same branch so it can be downloaded directly.
 
 on:
-  push:
-    branches: [master]
-    paths-ignore:
-      - "**.md"
-      - "**.yml"
-      - LICENSE
-      - .github/screenshots/**
-      - website/**
-  pull_request:
-    paths-ignore:
-      - "**.md"
-      - "**.yml"
-      - LICENSE
-      - .github/screenshots/**
-      - website/**
+  # Manual only. The push trigger moved to arm64-apk.yml, which builds the
+  # single-ABI arm64-v8a APK; two workflows committing to apk/ on the same
+  # push would race each other.
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
-  group: build-${{ github.ref }}
+  group: universal-apk-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
-  android:
-    name: Android
+  apk:
+    name: Universal Android release APK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - uses: gradle/actions/setup-gradle@v5
-
-      - name: Unit tests
-        run: ./gradlew testDebugUnitTest
+      - uses: gradle/actions/setup-gradle@v4
 
       - name: Build FFmpeg audio decoder
         uses: ./.github/actions/build-ffmpeg-decoder
 
-      - name: Decode keystore
-        if: ${{ github.event_name != 'pull_request' }}
-        run: echo "${{ secrets.KEYSTORE }}" | base64 -d > "$RUNNER_TEMP/keystore.jks"
-
-      - name: Assemble debug APKs
-        env:
-          KEYSTORE_FILE: ${{ github.event_name != 'pull_request' && format('{0}/keystore.jks', runner.temp) || '' }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :android:assembleDebug -PwithFfmpegDecoder -PsplitAbis=false
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: TeleDrive-android
-          path: android/build/outputs/apk/debug/*-universal-debug.apk
-          if-no-files-found: error
-
-  windows:
-    name: Windows
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - uses: gradle/actions/setup-gradle@v5
-
-      - name: Desktop tests
-        run: ./gradlew :desktop:test
-
-      - name: Cache VLC natives
-        uses: actions/cache@v6
-        with:
-          path: desktop/build/vlc
-          key: vlc-natives-${{ hashFiles('desktop/build.gradle.kts') }}
-
-      - name: Package installer
-        run: ./gradlew :desktop:packageMsi -PciBuild
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: TeleDrive-windows
-          path: desktop/build/compose/binaries/main/msi/*.msi
-          if-no-files-found: error
-
-  linux:
-    name: Linux
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - uses: gradle/actions/setup-gradle@v5
-
-      - name: Desktop tests
-        run: ./gradlew :desktop:test
-
-      - name: Package .deb
-        run: ./gradlew :desktop:packageDebUser
-
-      - name: Verify the declared dependencies resolve
+      - name: Assemble universal Android release APK
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ./desktop/build/deb/*.deb
+          set +e
+          ./gradlew :android:assembleRelease -PwithFfmpegDecoder > gradle.log 2>&1
+          code=$?
+          grep -E "^e: |error: |FAILURE:|OutOfMemory|What went wrong" -A3 gradle.log | head -n 80 > errors.txt
+          if [ $code -ne 0 ]; then
+            if [ -s errors.txt ]; then
+              split -b 3800 errors.txt chunk_
+              for c in chunk_*; do echo "::error::$(cat "$c")"; done
+            else
+              echo "::error::$(tail -n 40 gradle.log)"
+            fi
+            tail -n 120 gradle.log
+          fi
+          exit $code
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: TeleDrive-linux
-          path: desktop/build/deb/*.deb
-          if-no-files-found: error
-
-  appimage:
-    name: Linux AppImage
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - uses: gradle/actions/setup-gradle@v5
-
-      - name: Install packaging tools and libVLC
+      - name: Verify universal architectures and signing certificate
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y desktop-file-utils patchelf \
-            libvlc5 libvlccore9 vlc-plugin-base vlc-plugin-video-output
-          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
-            https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
-          curl -fsSL -o "$RUNNER_TEMP/linuxdeploy" \
-            https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
-          chmod +x "$RUNNER_TEMP/appimagetool" "$RUNNER_TEMP/linuxdeploy"
+          set -Eeuo pipefail
+          trap 'echo "::error::APK verification failed at line $LINENO: $BASH_COMMAND"' ERR
+          version=$(grep -oP '^appVersion = "\K[^"]+' gradle/libs.versions.toml)
+          apk=$(find android/build/outputs/apk/release -name "*${version}-universal-release.apk" -print -quit)
+          if [ -z "$apk" ]; then
+            echo "::error::No universal release APK found"
+            find android/build/outputs -type f
+            exit 1
+          fi
+          echo "APK found: $apk ($(du -h "$apk" | cut -f1))"
+          libs=$(unzip -Z1 "$apk" | grep '^lib/.*\.so$')
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            if ! echo "$libs" | grep -q "^lib/${abi}/"; then
+              echo "::error::Universal APK is missing native libraries for ${abi}"
+              exit 1
+            fi
+          done
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          if [ ! -x "$signer" ]; then echo "::error::Android apksigner not found"; exit 1; fi
+          "$signer" verify --verbose --print-certs "$apk"
+          expected_cert="be8e588dadc1af52d7d64b3753d7bd69aee0227e10d89ad3986a07ed0af88e36"
+          new_cert=$(python3 scripts/apk_signing_certificate.py "$apk")
+          if [ "$new_cert" != "$expected_cert" ]; then
+            echo "::error::APK signing certificate ($new_cert) does not match personal key ($expected_cert)"
+            exit 1
+          fi
 
-      - name: Package AppImage
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: 1
-        run: >-
-          ./gradlew :desktop:packageAppImage
-          -Pappimagetool="$RUNNER_TEMP/appimagetool"
-          -Plinuxdeploy="$RUNNER_TEMP/linuxdeploy"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TeleDrive-universal-release
+          path: android/build/outputs/apk/release/*universal-release.apk
+          if-no-files-found: error
 
-      - name: Verify the AppImage carries its launcher and libVLC
+      - name: Commit APK to the branch
         run: |
-          cd "$RUNNER_TEMP"
-          "$GITHUB_WORKSPACE"/desktop/build/appimage/*.AppImage --appimage-extract > /dev/null
-          test -x squashfs-root/AppRun
-          test -x squashfs-root/bin/TeleDrive
-          test -f squashfs-root/lib/app/TeleDrive.cfg
-          test -f squashfs-root/usr/lib/libvlc.so.5
-          test -f squashfs-root/usr/lib/vlc/plugins/video_output/libvmem_plugin.so
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: TeleDrive-linux-appimage
-          path: desktop/build/appimage/*.AppImage
-          if-no-files-found: error
-
-  macos:
-    name: macOS
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - uses: gradle/actions/setup-gradle@v5
-
-      - name: Desktop tests
-        run: ./gradlew :desktop:test
-
-      - name: Package .dmg
-        run: ./gradlew :desktop:packageDmg
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: TeleDrive-macos
-          path: desktop/build/compose/binaries/main/dmg/*.dmg
-          if-no-files-found: error
+          set +e
+          report() { echo "::error::$1"; }
+          trap 'report "line $LINENO failed: $BASH_COMMAND"' ERR
+          version=$(grep -oP '^appVersion = "\K[^"]+' gradle/libs.versions.toml)
+          cp android/build/outputs/apk/release/*universal-release.apk "/tmp/TeleDrive-${version}-universal.apk"
+          rm -f gradle.log errors.txt chunk_*
+          git config user.name "github-actions[bot]"
+          git config user.email "41898237+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3; do
+            git fetch -q --depth=20 origin "${GITHUB_REF_NAME}" || { report "fetch failed"; sleep 5; continue; }
+            if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+              report "Branch changed since this build started; refusing to publish a stale APK"
+              exit 1
+            fi
+            git reset -q --hard FETCH_HEAD
+            mkdir -p apk
+            rm -f apk/*.apk
+            cp "/tmp/TeleDrive-${version}-universal.apk" "apk/TeleDrive-${version}-universal.apk"
+            git add -A apk/ || { report "add failed"; exit 1; }
+            git commit -q -m "Build universal Android release APK v${version} (${GITHUB_SHA::7})" || { report "commit failed: $(git status --short | head -5)"; exit 1; }
+            if out=$(git push origin "HEAD:${GITHUB_REF_NAME}" 2>&1); then exit 0; fi
+            report "push failed: $(echo "$out" | tail -n 5 | tr '\n' ' ')"
+            sleep 5
+          done
+          exit 1

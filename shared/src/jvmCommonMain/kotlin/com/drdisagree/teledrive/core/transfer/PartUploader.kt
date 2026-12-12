@@ -34,7 +34,8 @@ class PartUploader(
     private val streamCrypto: StreamCrypto,
     private val wrappedKeyRepository: WrappedKeyRepository,
     private val thumbnailStore: ThumbnailStore,
-    private val dispatchers: DispatcherProvider
+    private val dispatchers: DispatcherProvider,
+    private val apkIconUploader: ApkIconUploader
 ) {
 
     fun upload(
@@ -71,12 +72,18 @@ class PartUploader(
                 }
                 if (encrypt) emit(PartUploadEvent.PartDone(index, partCount))
 
+                // The caller usually uploaded the icon already; only send one when it did not.
+                val iconFileId = if (index == 0 && manifest.iconFileId == null) {
+                    apkIconUploader.uploadIconIfApk(entity, chatId, encrypt)
+                } else null
+
                 val partManifest = manifest.copy(
                     version = RemoteFileManifest.PART_VERSION,
                     partCount = partCount,
                     partIndex = index,
                     partOffset = plainOffset,
-                    partSize = plainSize
+                    partSize = plainSize,
+                    iconFileId = if (index == 0) iconFileId ?: manifest.iconFileId else null
                 )
                 val partName = if (encrypt) {
                     FileParts.nameFor(entity.id, index)

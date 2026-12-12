@@ -14,19 +14,21 @@
   const duration = (ms) => (reducedMotion.matches ? Math.min(ms, 150) : ms);
 
   const PLATFORMS = {
-    android: { label: "Android", pick: /-arm64-v8a-release\.apk$/i, family: /\.apk$/i },
-    windows: { label: "Windows", pick: /\.msi$/i, family: /\.msi$/i },
-    linux: { label: "Linux", pick: /-x86_64\.AppImage$/i, fallback: /_amd64\.deb$/i, family: /\.(AppImage|deb)$/i },
-    macos: { label: "macOS", pick: /\.dmg$/i, family: /\.dmg$/i },
+    android: {
+      label: "Android",
+      pick: /-universal-release\.apk$/i,
+      fallback: /-arm64-v8a-release\.apk$/i,
+      family: /\.apk$/i,
+    },
   };
 
   const ANDROID_VARIANTS = [
+    { abi: "universal", match: /-universal-release\.apk$/i, hint: "Works across supported phone and emulator architectures" },
+    { abi: "arm64-v8a", match: /-arm64-v8a-release\.apk$/i, hint: "Most phones from the last several years" },
     { abi: "armeabi-v7a", match: /-armeabi-v7a-release\.apk$/i, hint: "Older 32-bit devices" },
-    { abi: "x86_64", match: /-x86_64-release\.apk$/i, hint: "64-bit emulators and x86 Chromebooks" },
-    { abi: "x86", match: /-x86-release\.apk$/i, hint: "32-bit x86, rare outside older emulators" },
-    { abi: "universal", match: /-universal-release\.apk$/i, hint: "Every architecture in one larger file" },
+    { abi: "x86_64", match: /-x86_64-release\.apk$/i, hint: "64-bit emulators" },
+    { abi: "x86", match: /-x86-release\.apk$/i, hint: "Older 32-bit emulators" },
   ];
-
   const numberFormat = new Intl.NumberFormat();
   const dateFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -35,16 +37,7 @@
     return mb >= 100 ? `${Math.round(mb)} MB` : `${mb.toFixed(1)} MB`;
   };
 
-  const detectPlatform = () => {
-    const ua = navigator.userAgent || "";
-    const hint = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
-    if (/android/i.test(ua)) return "android";
-    if (/iphone|ipad|ipod/i.test(ua) || (/mac/i.test(hint) && navigator.maxTouchPoints > 1)) return "ios";
-    if (/win/i.test(hint) || /windows/i.test(ua)) return "windows";
-    if (/mac/i.test(hint) || /mac os x/i.test(ua)) return "macos";
-    if (/linux|x11|cros/i.test(hint) || /linux/i.test(ua)) return "linux";
-    return null;
-  };
+  const detectPlatform = () => /android/i.test(navigator.userAgent || "") ? "android" : null;
 
   const fadeIn = (node) => {
     node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration(320), easing: EASE_OUT });
@@ -289,32 +282,10 @@
     setText('[data-slot="size"]', `${formatSize(found.asset.size)}${olderNote}`, item);
     setText('[data-slot="count"]', numberFormat.format(sumDownloads(releases, spec.family)), item);
 
-    const name = found.asset.name;
-    const isAppImage = /\.AppImage$/i.test(name);
-    const command = item.querySelector('[data-slot="command"]');
-    if (command && isAppImage) swapText(command, `chmod +x ${name} && ./${name}`);
-    const appImageNote = item.querySelector('[data-slot="appimage-note"]');
-    if (appImageNote) appImageNote.hidden = !isAppImage;
-    const debCommand = item.querySelector('[data-slot="deb-command"]');
-    const deb = debCommand && newestAsset(releases, /_amd64\.deb$/i);
-    if (deb) swapText(debCommand, `sudo apt install ./${deb.asset.name}`);
 
     const list = item.querySelector('[data-slot="variants"]');
     if (list) renderVariants(list, found.release);
     return found;
-  };
-
-  const wireNotes = () => {
-    document.querySelectorAll(".build__more[aria-controls]").forEach((button) => {
-      const panel = document.getElementById(button.getAttribute("aria-controls"));
-      if (!panel) return;
-      button.addEventListener("click", () => {
-        const opening = button.getAttribute("aria-expanded") !== "true";
-        button.setAttribute("aria-expanded", String(opening));
-        if (opening) expand(panel);
-        else collapse(panel);
-      });
-    });
   };
 
   const platform = detectPlatform();
@@ -477,7 +448,6 @@
     markYours();
     wireCopy();
     wireBar();
-    wireNotes();
     document.querySelectorAll("details").forEach(wireDisclosure);
 
     const cached = readCache();

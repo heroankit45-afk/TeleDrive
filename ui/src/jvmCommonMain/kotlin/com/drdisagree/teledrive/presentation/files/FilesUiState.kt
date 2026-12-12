@@ -21,7 +21,8 @@ data class FilesUiState(
     val showHidden: Boolean = false,
     val loaded: Boolean = false,
     val folderGone: Boolean = false,
-    val capabilities: SelectionCapabilities = SelectionCapabilities()
+    val capabilities: SelectionCapabilities = SelectionCapabilities(),
+    val allSelectedIgnored: Boolean = false
 ) {
     val selectionMode: Boolean get() = selection.isNotEmpty() || folderSelection.isNotEmpty()
     val selectionCount: Int get() = selection.size + folderSelection.size

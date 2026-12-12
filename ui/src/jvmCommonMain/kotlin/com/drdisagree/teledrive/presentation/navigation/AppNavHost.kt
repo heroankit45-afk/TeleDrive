@@ -15,13 +15,14 @@ import com.drdisagree.teledrive.resources.Res
 import com.drdisagree.teledrive.resources.album_not_in_folder
 import com.drdisagree.teledrive.presentation.channels.ChannelsScreen
 import com.drdisagree.teledrive.presentation.collection.CollectionScreen
+import com.drdisagree.teledrive.presentation.duplicates.DuplicatesScreen
 import com.drdisagree.teledrive.presentation.files.FilesScreen
 import com.drdisagree.teledrive.presentation.gallery.GalleryScreen
 import com.drdisagree.teledrive.presentation.home.HomeScreen
-import com.drdisagree.teledrive.presentation.navigateTopLevel
 import com.drdisagree.teledrive.presentation.platform.LocalPlatformScreens
 import com.drdisagree.teledrive.presentation.navigation.NavigationTransitions.isPeerSwitch
 import com.drdisagree.teledrive.presentation.navigation.NavigationTransitions.movesForward
+import com.drdisagree.teledrive.presentation.navigateTopLevel
 import com.drdisagree.teledrive.presentation.note.NoteEditorScreen
 import com.drdisagree.teledrive.presentation.onboarding.OnboardingScreen
 import com.drdisagree.teledrive.presentation.search.SearchScreen
@@ -101,6 +102,7 @@ fun AppNavHost(
                     onOpenTrash = { navController.navigateOnce(Route.Trash) },
                     onOpenChannels = { navController.navigateOnce(Route.Channels) },
                     onOpenCollection = { navController.navigateOnce(Route.Collection(it.name)) },
+                    onOpenDuplicates = { navController.navigateOnce(Route.Duplicates) },
                     onOpenAllFiles = {
                         navigateTopLevel(
                             navController,
@@ -199,6 +201,9 @@ fun AppNavHost(
         }
         composable<Route.Transfers> {
             TransfersScreen(onBack = { navController.popBackStackOnce() })
+        }
+        composable<Route.Duplicates> {
+            DuplicatesScreen(onBack = { navController.popBackStackOnce() })
         }
         composable<Route.Search> {
             SearchScreen(

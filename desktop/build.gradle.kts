@@ -58,7 +58,6 @@ dependencies {
     implementation(libs.jna.platform)
     implementation(libs.vlcj)
     implementation(libs.metadata.extractor)
-    implementation(libs.pdfbox)
     testImplementation(libs.junit)
     testImplementation(libs.koin.test)
 }

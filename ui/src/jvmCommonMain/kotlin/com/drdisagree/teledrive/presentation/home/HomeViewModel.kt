@@ -1,5 +1,6 @@
 package com.drdisagree.teledrive.presentation.home
 
+import com.drdisagree.teledrive.presentation.common.hideMissingIgnored
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.drdisagree.teledrive.core.common.AppResult
@@ -19,6 +20,7 @@ import com.drdisagree.teledrive.domain.model.StorageSlice
 import com.drdisagree.teledrive.domain.model.UserPreferences
 import com.drdisagree.teledrive.domain.repository.BackupRepository
 import com.drdisagree.teledrive.domain.repository.ChannelRepository
+import com.drdisagree.teledrive.domain.repository.IgnoreRepository
 import com.drdisagree.teledrive.domain.repository.FileRepository
 import com.drdisagree.teledrive.domain.repository.SettingsRepository
 import com.drdisagree.teledrive.domain.repository.SyncRepository
@@ -55,6 +57,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
     private val fileRepository: FileRepository,
+    private val ignoreRepository: IgnoreRepository,
     private val transferRepository: TransferRepository,
     private val backupRepository: BackupRepository,
     private val syncRepository: SyncRepository,
@@ -131,7 +134,9 @@ class HomeViewModel(
 
     val uiState: StateFlow<HomeUiState> = combine(
         countsAndStorage,
-        fileRepository.observeRecent(12),
+        combine(fileRepository.observeRecent(12), ignoreRepository.observeAll()) { files, ignored ->
+            files.filterNot { it.hideMissingIgnored(ignored) }
+        },
         fileRepository.observeFavoriteFolders(),
         transferRepository.observeActiveCount(),
         combine(

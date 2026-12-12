@@ -16,8 +16,14 @@ import android.util.Size
 import com.drdisagree.teledrive.core.crypto.CryptoKeys
 import com.drdisagree.teledrive.core.crypto.StreamCrypto
 import com.drdisagree.teledrive.core.crypto.WrappedKeyRepository
+import com.drdisagree.teledrive.core.files.FileNameUtils
 import com.drdisagree.teledrive.core.files.MimeTypes
 import com.drdisagree.teledrive.core.files.Urls
+import com.drdisagree.teledrive.core.media.AudioArtwork
+import com.drdisagree.teledrive.core.media.EmbeddedPreview
+import com.drdisagree.teledrive.core.media.ThumbnailSupport
+import com.drdisagree.teledrive.core.network.NetworkMonitor
+import com.drdisagree.teledrive.core.network.NetworkStatus
 import com.drdisagree.teledrive.core.telegram.TelegramClient
 import com.drdisagree.teledrive.core.telegram.TelegramDownloadEvent
 import com.drdisagree.teledrive.data.local.dao.FileDao
@@ -42,30 +48,103 @@ class AndroidThumbnailStore(
     private val telegramClient: TelegramClient,
     private val streamCrypto: StreamCrypto,
     private val wrappedKeyRepository: WrappedKeyRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val networkMonitor: NetworkMonitor
 ) : ThumbnailStore {
 
     private val generationSemaphore = Semaphore(3)
+
+    /**
+     * Fetching a whole file just to draw its thumbnail is the slow path, so only a couple run at
+     * once and they never hold up the quick local or Telegram-provided thumbnails.
+     */
+    private val downloadSemaphore = Semaphore(2)
 
     override suspend fun thumbnailBytes(fileId: String): ByteArray? {
         if (!settingsRepository.preferences.first().linkPreviews && isNote(fileId)) {
             thumbnailDao.delete(fileId)
             return null
         }
-        thumbnailDao.byFileId(fileId)?.let { cached ->
-            val file = File(cached.path)
-            if (file.exists()) {
-                thumbnailDao.touch(fileId, System.currentTimeMillis())
-                val raw = file.readBytes()
-                return if (cached.encrypted) {
-                    runCatching {
-                        streamCrypto.decryptBytes(thumbnailKey(), raw)
-                    }.getOrNull()
-                } else raw
-            }
-            thumbnailDao.delete(fileId)
-        }
+        readCached(fileId)?.let { return it }
         return generationSemaphore.withPermit { generate(fileId) }
+            ?: downloadSemaphore.withPermit {
+                // Another request may have produced it while this one waited.
+                readCached(fileId) ?: generateFromDownload(fileId)
+            }
+    }
+
+    private suspend fun readCached(fileId: String): ByteArray? {
+        val cached = thumbnailDao.byFileId(fileId) ?: return null
+        val file = File(cached.path)
+        if (!file.exists()) {
+            thumbnailDao.delete(fileId)
+            return null
+        }
+        thumbnailDao.touch(fileId, System.currentTimeMillis())
+        val raw = runCatching { file.readBytes() }.getOrNull() ?: return null
+        return if (cached.encrypted) {
+            runCatching { streamCrypto.decryptBytes(thumbnailKey(), raw) }.getOrNull()
+        } else raw
+    }
+
+    /**
+     * Last resort for a cloud-only photo, video or PDF that has no usable thumbnail in Telegram,
+     * which is always the case for encrypted uploads made before thumbnails were sealed and sent
+     * alongside them. A small file is fetched in the background, decrypted into a scratch file,
+     * turned into a thumbnail and deleted again, so the thumbnail shows without opening the file.
+     * The size cap is lower on mobile data.
+     */
+    private suspend fun generateFromDownload(fileId: String): ByteArray? {
+        val entity = fileDao.byId(fileId) ?: return null
+        if (entity.trashedAt != null) return null
+        val supported = MimeTypes.isImage(entity.mimeType) ||
+                MimeTypes.isVideo(entity.mimeType) ||
+                MimeTypes.isPdf(entity.mimeType)
+        if (!supported) return null
+        val remoteFileId = entity.remoteFileId ?: return null
+        if (entity.messageId == null) return null
+        if (entity.localPath?.let { File(it).exists() } == true) return null
+        val limit = when (networkMonitor.currentStatus()) {
+            NetworkStatus.UNMETERED -> DOWNLOAD_LIMIT_UNMETERED
+            NetworkStatus.METERED -> DOWNLOAD_LIMIT_METERED
+            NetworkStatus.UNAVAILABLE -> return null
+        }
+        if (entity.sizeBytes <= 0 || entity.sizeBytes > limit) return null
+        val key = if (entity.isEncrypted) {
+            wrappedKeyRepository.get(CryptoKeys.CONTENT) ?: return null
+        } else null
+
+        var downloadedPath: String? = null
+        runCatching {
+            telegramClient.downloadDocument(remoteFileId).collect { event ->
+                if (event is TelegramDownloadEvent.Completed) downloadedPath = event.localPath
+            }
+        }
+        val downloaded = downloadedPath?.let(::File)?.takeIf { it.exists() } ?: return null
+
+        val scratchDir = File(context.cacheDir, "thumbnail-sources").apply { mkdirs() }
+        val extension = FileNameUtils.sanitize(entity.name.substringAfterLast('.', "bin"))
+        val scratch = File(scratchDir, "${entity.id}.$extension")
+        return try {
+            val source = if (key != null) {
+                downloaded.inputStream().buffered().use { input ->
+                    scratch.outputStream().buffered().use { output ->
+                        streamCrypto.decryptStream(key, input, output)
+                    }
+                }
+                scratch
+            } else {
+                downloaded
+            }
+            val bitmap = decodeThumbnail(source, entity.mimeType) ?: return null
+            save(fileId, toJpeg(bitmap))
+        } catch (failure: Exception) {
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            null
+        } finally {
+            scratch.delete()
+            runCatching { telegramClient.deleteLocalCopy(remoteFileId) }
+        }
     }
 
     override suspend fun uploadThumbnailFile(fileId: String): File? {
@@ -80,11 +159,16 @@ class AndroidThumbnailStore(
         }.getOrNull()
     }
 
+    /**
+     * Downscales whatever cached thumbnail exists to [TELEGRAM_EDGE] so it fits Telegram's inline
+     * preview budget, and drops it when the JPEG still exceeds [TELEGRAM_MAX_BYTES].
+     */
     override suspend fun telegramThumbnailFile(fileId: String): File? {
         val bytes = thumbnailBytes(fileId) ?: return null
-        val jpeg = decodeBytesThumbnail(bytes, TELEGRAM_EDGE)?.let(::toJpeg)
-            ?.takeIf { it.size <= TELEGRAM_MAX_BYTES }
-            ?: return null
+        val decoded = decodeBytesThumbnail(bytes, TELEGRAM_EDGE) ?: return null
+        // scaledToFit recycles `decoded` when it had to downscale, so only the result is compressed.
+        val jpeg = toJpeg(scaledToFit(decoded, TELEGRAM_EDGE))
+            .takeIf { it.size <= TELEGRAM_MAX_BYTES } ?: return null
         val dir = File(context.cacheDir, "upload-thumbs").apply { mkdirs() }
         return runCatching { File(dir, "$fileId.tg.jpg").apply { writeBytes(jpeg) } }.getOrNull()
     }
@@ -98,8 +182,8 @@ class AndroidThumbnailStore(
             val file = File(path)
             when {
                 !file.exists() -> null
-                MimeTypes.isText(entity.mimeType) -> if (entity.isEncrypted) null else linkThumbnail(file)
-                else -> decodeThumbnail(file, entity.mimeType, entity.name)
+                MimeTypes.isText(entity.mimeType) -> linkThumbnail(file)
+                else -> decodeThumbnail(file, entity.mimeType)
             }
         }
 
@@ -120,8 +204,22 @@ class AndroidThumbnailStore(
         if (hasThumbnail(fileId)) return
         val entity = fileDao.byId(fileId) ?: return
         generationSemaphore.withPermit {
-            val bitmap = decodeThumbnail(plain, entity.mimeType, entity.name) ?: return@withPermit
+            val bitmap = decodeThumbnail(plain, entity.mimeType) ?: return@withPermit
             save(fileId, toJpeg(bitmap))
+        }
+    }
+
+    override suspend fun storeFromDecryptedBytes(fileId: String, bytes: ByteArray) {
+        if (hasThumbnail(fileId)) return
+        val entity = fileDao.byId(fileId) ?: return
+        if (!MimeTypes.isImage(entity.mimeType)) return
+        generationSemaphore.withPermit {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / MAX_DIMENSION)
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return@withPermit
+            save(fileId, toJpeg(scaledToFit(bitmap)))
         }
     }
 
@@ -197,65 +295,74 @@ class AndroidThumbnailStore(
 
     private suspend fun linkThumbnail(file: File): Bitmap? {
         if (file.length() > LINK_NOTE_LIMIT) return null
-        if (!settingsRepository.preferences.first().linkPreviews) return null
+        val prefs = settingsRepository.preferences.first()
+        if (!prefs.linkPreviews || (prefs.encryptFiles && prefs.keyBackupCreated)) return null
         val url = Urls.sole(file.readText()) ?: return null
-        val imagePath = telegramClient
-            .linkPreview(Urls.normalize(url), withImage = true)
-            ?.imagePath
-            ?: return null
+        val normalized = Urls.normalize(url)
+        val meta = telegramClient.linkPreview(normalized, withImage = true) ?: return null
+        val imagePath = meta.imagePath ?: return null
         return File(imagePath).takeIf { it.exists() }?.let(::decodeImageThumbnail)
     }
 
-    private fun decodeThumbnail(file: File, mimeType: String, fileName: String): Bitmap? =
-        runCatching {
-            when {
-                MimeTypes.isImage(mimeType) -> decodeImageThumbnail(file)
-                MimeTypes.isVideo(mimeType) -> decodeVideoThumbnail(file)
-                MimeTypes.isApk(mimeType, fileName) -> decodeApkIcon(file)
-                MimeTypes.isPdf(mimeType) -> decodePdfThumbnail(file)
-                MimeTypes.isAudio(mimeType) -> decodeAudioArtwork(file)
-                ThumbnailSupport.hasEmbeddedPreview(fileName) ->
-                    EmbeddedPreview.extract(file, fileName)?.let(::decodeBytesThumbnail)
-                else -> null
-            }
-        }.getOrNull()
-
-    private fun decodePdfThumbnail(file: File): Bitmap? =
-        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
-            PdfRenderer(descriptor).use { renderer ->
-                if (renderer.pageCount <= 0) return null
-                renderer.openPage(0).use { page ->
-                    val scale = MAX_DIMENSION.toFloat() / maxOf(page.width, page.height, 1)
-                    Bitmap.createBitmap(
-                        (page.width * scale).toInt().coerceAtLeast(1),
-                        (page.height * scale).toInt().coerceAtLeast(1),
-                        Bitmap.Config.ARGB_8888
-                    ).apply {
-                        eraseColor(Color.WHITE)
-                        page.render(this, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    }
-                }
-            }
+    private fun decodeThumbnail(file: File, mimeType: String): Bitmap? = runCatching {
+        when {
+            MimeTypes.isImage(mimeType) -> decodeImageThumbnail(file)
+            MimeTypes.isVideo(mimeType) -> decodeVideoThumbnail(file)
+            MimeTypes.isApk(mimeType, file.name) -> decodeApkIcon(file)
+            MimeTypes.isPdf(mimeType) -> decodePdfThumbnail(file)
+            MimeTypes.isAudio(mimeType) -> AudioArtwork.extract(file)?.let { decodeBytesThumbnail(it, MAX_DIMENSION) }
+            ThumbnailSupport.hasEmbeddedPreview(file.name) ->
+                EmbeddedPreview.extract(file, file.name)?.let { decodeBytesThumbnail(it, MAX_DIMENSION) }
+            else -> null
         }
+    }.getOrNull()
 
-    private fun decodeAudioArtwork(file: File): Bitmap? {
-        val retriever = MediaMetadataRetriever()
-        val picture = try {
-            retriever.setDataSource(file.absolutePath)
-            retriever.embeddedPicture
-        } finally {
-            retriever.release()
-        }
-        return picture?.let(::decodeBytesThumbnail)
-    }
-
+    /**
+     * Cover art and embedded previews arrive as encoded image bytes, so decode them sampled.
+     * `inSampleSize` only honours powers of two, so the sample is rounded down to the largest
+     * power of two that still leaves the longest edge at or above [maxEdge]; the caller's exact
+     * resize follows afterwards.
+     */
     private fun decodeBytesThumbnail(bytes: ByteArray, maxEdge: Int = MAX_DIMENSION): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / maxEdge)
-        val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            ?.let { scaledToFit(it, maxEdge) }
+        var sample = 1
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (longest / (sample * 2) >= maxEdge) sample *= 2
+        return BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sample }
+        )
+    }
+
+    /** Renders the first page on white, scaled to the thumbnail size. */
+    private fun decodePdfThumbnail(file: File): Bitmap? {
+        val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        try {
+            val renderer = PdfRenderer(descriptor)
+            try {
+                if (renderer.pageCount <= 0) return null
+                val page = renderer.openPage(0)
+                try {
+                    val longest = maxOf(page.width, page.height).coerceAtLeast(1)
+                    val scale = MAX_DIMENSION.toFloat() / longest
+                    val width = (page.width * scale).toInt().coerceAtLeast(1)
+                    val height = (page.height * scale).toInt().coerceAtLeast(1)
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(Color.WHITE)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    return bitmap
+                } finally {
+                    page.close()
+                }
+            } finally {
+                renderer.close()
+            }
+        } finally {
+            runCatching { descriptor.close() }
+        }
     }
 
     private fun decodeApkIcon(file: File): Bitmap? {
@@ -333,7 +440,9 @@ class AndroidThumbnailStore(
             }
         }
         val path = readyPath ?: return null
-        val rawBytes = runCatching { File(path).readBytes() }.getOrNull() ?: return null
+        val rawBytes = runCatching { File(path).readBytes() }.getOrNull()
+        runCatching { telegramClient.deleteLocalCopy(rawRemoteFileId) }
+        if (rawBytes == null) return null
         return if (entity.isEncrypted) {
             val key = wrappedKeyRepository.get(CryptoKeys.CONTENT) ?: return null
             runCatching { streamCrypto.decryptBytes(key, rawBytes) }.getOrNull()
@@ -345,8 +454,9 @@ class AndroidThumbnailStore(
     private suspend fun fetchRemoteThumbnail(entity: FileEntity): ByteArray? {
         val chatId = entity.chatId ?: return null
         val messageId = entity.messageId ?: return null
+        val prefs = settingsRepository.preferences.first()
         if (MimeTypes.isText(entity.mimeType) &&
-            !settingsRepository.preferences.first().linkPreviews
+            (entity.isEncrypted || !prefs.linkPreviews || (prefs.encryptFiles && prefs.keyBackupCreated))
         ) return null
         return runCatching { telegramClient.fetchThumbnail(chatId, messageId) }.getOrNull()
     }
@@ -357,8 +467,10 @@ class AndroidThumbnailStore(
     companion object {
         private const val LINK_NOTE_LIMIT = 8L * 1024
         private const val MAX_DIMENSION = 512
-        private const val JPEG_QUALITY = 82
         private const val TELEGRAM_EDGE = 320
         private const val TELEGRAM_MAX_BYTES = 200 * 1024
+        private const val JPEG_QUALITY = 82
+        private const val DOWNLOAD_LIMIT_UNMETERED = 25L * 1024 * 1024
+        private const val DOWNLOAD_LIMIT_METERED = 10L * 1024 * 1024
     }
 }

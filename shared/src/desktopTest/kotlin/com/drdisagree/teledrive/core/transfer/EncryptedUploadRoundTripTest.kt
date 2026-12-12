@@ -43,6 +43,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.drdisagree.teledrive.domain.repository.IgnoreRepository
 
 class EncryptedUploadRoundTripTest {
 
@@ -275,6 +276,7 @@ class EncryptedUploadRoundTripTest {
             override val io = Dispatchers.IO
             override val default = Dispatchers.Default
         }
+        val icons = ApkIconUploader(unused(), unused(), StreamCrypto(), unused(), unused())
         return TransferExecutor(
             messages = namedErrorMessages(),
             storagePaths = paths,
@@ -297,14 +299,17 @@ class EncryptedUploadRoundTripTest {
             filePartDao = database.filePartDao(),
             partUploader = PartUploader(
                 paths, telegram, database.filePartDao(), codec, StreamCrypto(), keys,
-                thumbnails, dispatchers
+                thumbnails, dispatchers, icons
             ),
             partDownloader = PartDownloader(
                 telegram, database.filePartDao(), StreamCrypto(), keys, dispatchers
             ),
-            previewUploader = testPreviewUploader(database, telegram, thumbnails),
+            apkIconUploader = icons,
             localCopyDeleter = unused(),
-            uploadVerifier = UploadVerifier(telegram, StreamCrypto(), keys)
+            uploadVerifier = UploadVerifier(telegram, StreamCrypto(), keys),
+            ignoreRepository = object : IgnoreRepository by unused() {
+                override suspend fun isIgnored(path: String?, name: String, sizeBytes: Long) = false
+            }
         )
     }
 }

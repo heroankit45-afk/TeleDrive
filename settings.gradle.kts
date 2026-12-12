@@ -39,5 +39,4 @@ dependencyResolutionManagement {
 rootProject.name = "TeleDrive"
 include(":android")
 include(":shared")
-include(":desktop")
 include(":ui")

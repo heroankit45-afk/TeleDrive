@@ -162,8 +162,7 @@ private val SECTION_GROUPS = listOf(
         SettingsSectionType.SECURITY,
         SettingsSectionType.PERMISSIONS,
         SettingsSectionType.ADVANCED
-    ),
-    listOf(SettingsSectionType.ABOUT)
+    )
 )
 
 private val GROUP_GAP = 16.dp

@@ -53,7 +53,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,10 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLocaleList
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.intl.Locale
-import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -84,7 +80,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.window.core.layout.WindowSizeClass
 import com.drdisagree.teledrive.core.common.NotificationDestinations
 import com.drdisagree.teledrive.core.files.PendingShare
-import com.drdisagree.teledrive.domain.model.AppLanguage
 import com.drdisagree.teledrive.domain.model.AppTheme
 import com.drdisagree.teledrive.presentation.applock.LockScreen
 import com.drdisagree.teledrive.presentation.components.LocalCompactLayout
@@ -97,15 +92,12 @@ import com.drdisagree.teledrive.presentation.components.glass.liquidGlassSupport
 import com.drdisagree.teledrive.presentation.components.glass.rememberGlassBackdrop
 import com.drdisagree.teledrive.presentation.components.SessionBrokenDialog
 import com.drdisagree.teledrive.presentation.components.DamagedUploadsDialog
-import com.drdisagree.teledrive.presentation.components.UpdateDialog
 import com.drdisagree.teledrive.presentation.components.enterFromSideOnly
 import com.drdisagree.teledrive.presentation.navigation.AppNavHost
 import com.drdisagree.teledrive.presentation.navigation.BottomBarHeight
 import com.drdisagree.teledrive.presentation.navigation.LocalBottomBarHeight
 import com.drdisagree.teledrive.presentation.navigation.Route
 import com.drdisagree.teledrive.presentation.navigation.TopLevelDestination
-import com.drdisagree.teledrive.presentation.platform.LocalAppVersion
-import com.drdisagree.teledrive.presentation.platform.LocalUrlOpener
 import com.drdisagree.teledrive.presentation.theme.TeleDriveTheme
 import com.drdisagree.teledrive.presentation.theme.systemDarkTheme
 import kotlin.time.Duration.Companion.milliseconds
@@ -114,13 +106,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
-import com.drdisagree.teledrive.presentation.common.CollectSnackbarMessages
-import com.drdisagree.teledrive.presentation.common.UserNotices
-import org.koin.compose.koinInject
-import androidx.compose.ui.unit.Dp
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarHost
-import com.drdisagree.teledrive.presentation.common.platformConfiguration
 import com.drdisagree.teledrive.presentation.navigation.isReadyForNavigation
 
 @Composable
@@ -151,44 +136,9 @@ fun TeleDriveApp(
         AppTheme.SYSTEM -> systemDarkTheme()
     }
 
-    val pendingUpdate by viewModel.pendingUpdate.collectAsStateWithLifecycle()
     val sessionBroken by viewModel.sessionBroken.collectAsStateWithLifecycle()
     val sessionRevoked by viewModel.sessionRevoked.collectAsStateWithLifecycle()
     val damagedUploadNames by viewModel.damagedUploadNames.collectAsStateWithLifecycle()
-    val urlOpener = LocalUrlOpener.current
-
-    val systemLocaleList = LocalLocaleList.current
-    val targetLocaleList = remember(state.language, systemLocaleList) {
-        when (state.language) {
-            AppLanguage.SYSTEM -> systemLocaleList
-            AppLanguage.ENGLISH -> LocaleList(Locale("en"))
-            AppLanguage.RUSSIAN -> LocaleList(Locale("ru"))
-            AppLanguage.PORTUGUESE_BR -> LocaleList(Locale("pt-BR"))
-            AppLanguage.CHINESE_SIMPLIFIED -> LocaleList(Locale("zh-CN"))
-            AppLanguage.SPANISH -> LocaleList(Locale("es"))
-            AppLanguage.INDONESIAN -> LocaleList(Locale("id"))
-            AppLanguage.ITALIAN -> LocaleList(Locale("it"))
-        }
-    }
-
-    val systemDefault = remember { java.util.Locale.getDefault() }
-    val configuration = platformConfiguration()
-    remember(state.language, configuration) {
-        java.util.Locale.setDefault(
-            when (state.language) {
-                AppLanguage.SYSTEM -> systemDefault
-                AppLanguage.ENGLISH -> java.util.Locale.forLanguageTag("en")
-                AppLanguage.RUSSIAN -> java.util.Locale.forLanguageTag("ru")
-                AppLanguage.PORTUGUESE_BR -> java.util.Locale.forLanguageTag("pt-BR")
-                AppLanguage.CHINESE_SIMPLIFIED -> java.util.Locale.forLanguageTag("zh-CN")
-                AppLanguage.SPANISH -> java.util.Locale.forLanguageTag("es")
-                AppLanguage.INDONESIAN -> java.util.Locale.forLanguageTag("id")
-                AppLanguage.ITALIAN -> java.util.Locale.forLanguageTag("it")
-            }
-        )
-        true
-    }
-
     val liquidGlass = state.liquidGlass && liquidGlassSupported
 
     TeleDriveTheme(
@@ -198,7 +148,6 @@ fun TeleDriveApp(
         pureBlack = state.pureBlack
     ) {
         CompositionLocalProvider(
-            (LocalLocaleList as ProvidableCompositionLocal<LocaleList>) provides targetLocaleList,
             LocalCompactLayout provides state.compactLayout,
             LocalLiquidGlass provides liquidGlass
         ) {
@@ -214,7 +163,6 @@ fun TeleDriveApp(
                     onboardingComplete = state.onboardingComplete,
                     notificationDestination = notificationDestination,
                     onDestinationHandled = onDestinationHandled,
-                    onUpdateRequested = { viewModel.checkForUpdate(force = true) },
                     driveMissing = viewModel.driveMissing
                 )
             }
@@ -230,18 +178,6 @@ fun TeleDriveApp(
                     onDismiss = viewModel::dismissDamagedUploads
                 )
             }
-            pendingUpdate?.takeIf { !state.loading && !state.locked }?.let { release ->
-                UpdateDialog(
-                    currentVersion = LocalAppVersion.current,
-                    onOpenUrl = urlOpener::open,
-                    release = release,
-                    onDownload = {
-                        viewModel.dismissUpdate()
-                        urlOpener.open(release.pageUrl)
-                    },
-                    onDismiss = viewModel::dismissUpdate
-                )
-            }
         }
     }
 }
@@ -252,7 +188,6 @@ private fun MainScaffold(
     onboardingComplete: Boolean,
     notificationDestination: String?,
     onDestinationHandled: () -> Unit,
-    onUpdateRequested: () -> Unit,
     driveMissing: Flow<Unit>
 ) {
     val navController = rememberNavController()
@@ -310,7 +245,6 @@ private fun MainScaffold(
                 Route.NoteEditor(sharedText = pendingShare.text.value)
             )
 
-            NotificationDestinations.UPDATE -> onUpdateRequested()
 
             else -> Unit
         }
@@ -416,26 +350,8 @@ private fun MainScaffold(
                     )
                 }
             }
-            NoticeHost(
-                bottomInset = if (!useRail && isTopLevel) BottomBarHeight else 0.dp,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
         }
     }
-}
-
-@Composable
-private fun NoticeHost(bottomInset: Dp, modifier: Modifier = Modifier) {
-    val notices = koinInject<UserNotices>()
-    val hostState = remember { SnackbarHostState() }
-    CollectSnackbarMessages(notices.messages, hostState)
-    val inset by animateDpAsState(targetValue = bottomInset, label = "noticeInset")
-    SnackbarHost(
-        hostState = hostState,
-        modifier = modifier
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(bottom = inset)
-    )
 }
 
 /** A single pill slides between items instead of each item drawing its own indicator. */

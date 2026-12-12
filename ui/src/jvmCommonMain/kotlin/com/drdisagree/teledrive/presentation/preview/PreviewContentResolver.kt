@@ -133,9 +133,10 @@ class PreviewContentResolver(
 
         // Only small files are fetched on open, so browsing stays instant and a large transfer
         // never starts unasked.
-        val autoFetchable = file.sizeBytes <= AUTO_PREVIEW_LIMIT &&
+        val limit = if (MimeTypes.isPdf(file.mimeType)) PDF_AUTO_OPEN_LIMIT else AUTO_PREVIEW_LIMIT
+        val autoFetchable = file.sizeBytes <= limit &&
                 (MimeTypes.isImage(file.mimeType) ||
-                        isTextFile(file) ||
+                        MimeTypes.isText(file.mimeType) ||
                         MimeTypes.isPdf(file.mimeType) ||
                         DocumentFormat.of(file.name) != null ||
                         MimeTypes.isApk(file.mimeType, file.name))
@@ -149,11 +150,10 @@ class PreviewContentResolver(
         }
         if (cached == null) {
             emit(PreviewContent.Failed(Res.string.preview_fetch_failed))
+        } else if (cached.encrypted) {
+            emit(fromEncryptedCache(file, cached.file))
         } else {
-            emit(fromLocal(file, cached.absolutePath))
-            if (file.isEncrypted && MimeTypes.isImage(file.mimeType)) {
-                runCatching { thumbnailStore.storeFromDecrypted(file.id, cached) }
-            }
+            emit(fromLocal(file, cached.file.absolutePath))
         }
     }
         .catch { failure ->
@@ -169,41 +169,39 @@ class PreviewContentResolver(
         }
     }
 
-    private fun fromLocal(file: DriveFile, path: String): PreviewContent {
-        val format = DocumentFormat.of(file.name)
-        return when {
-            MimeTypes.isImage(file.mimeType) -> PreviewContent.Image(File(path))
-            MimeTypes.isVideo(file.mimeType) -> PreviewContent.LocalMedia(path, isAudio = false)
-            MimeTypes.isAudio(file.mimeType) -> PreviewContent.LocalMedia(path, isAudio = true)
-            MimeTypes.isPdf(file.mimeType) -> PreviewContent.Pdf(path)
-            format != null -> readDocument(format, path, file.name)
-            isTextFile(file) -> readText(path)
-            MimeTypes.isArchive(file.mimeType) -> readArchive(file, path)
-            MimeTypes.isApk(file.mimeType, file.name) -> readApk(path)
-            else -> PreviewContent.Unsupported(Res.string.preview_no_preview_for_type)
-        }
+    private fun fromLocal(file: DriveFile, path: String): PreviewContent = when {
+        MimeTypes.isImage(file.mimeType) -> PreviewContent.Image(File(path))
+        MimeTypes.isVideo(file.mimeType) -> PreviewContent.LocalMedia(path, isAudio = false)
+        MimeTypes.isAudio(file.mimeType) -> PreviewContent.LocalMedia(path, isAudio = true)
+        MimeTypes.isPdf(file.mimeType) -> PreviewContent.Pdf(path)
+        DocumentFormat.of(file.name) != null -> readDocument(path, file.name)
+        MimeTypes.isText(file.mimeType) -> readText(path)
+        MimeTypes.isArchive(file.mimeType) -> readArchive(file, path)
+        MimeTypes.isApk(file.mimeType, file.name) -> readApk(path)
+        else -> PreviewContent.Unsupported(Res.string.preview_no_preview_for_type)
     }
 
-    private fun isTextFile(file: DriveFile): Boolean =
-        MimeTypes.isText(file.mimeType) || MimeTypes.isTextName(file.name)
-
-    private fun readDocument(format: DocumentFormat, path: String, name: String): PreviewContent = runCatching {
-        val source = File(path)
-        when (format) {
-            DocumentFormat.DOCX -> document(DocxReader.read(source))
-            DocumentFormat.ODT -> document(OdtReader.read(source))
-            DocumentFormat.PPTX -> document(PptxReader.read(source))
-            DocumentFormat.ODP -> document(OdpReader.read(source))
-            DocumentFormat.EPUB -> document(EpubReader.read(source))
-            DocumentFormat.RTF -> document(RtfReader.read(source))
-            DocumentFormat.XLSX -> spreadsheet(XlsxReader.read(source))
-            DocumentFormat.ODS -> spreadsheet(OdsReader.read(source))
-            DocumentFormat.CSV -> spreadsheet(CsvReader.read(source, ',', name))
-            DocumentFormat.TSV -> spreadsheet(CsvReader.read(source, '\t', name))
+    /** Office and e-book files are read into blocks or sheets, never rendered as raw XML. */
+    private fun readDocument(path: String, name: String): PreviewContent {
+        val format = DocumentFormat.of(name) ?: return PreviewContent.Unsupported(Res.string.preview_no_preview_for_type)
+        return runCatching {
+            val source = File(path)
+            when (format) {
+                DocumentFormat.DOCX -> document(DocxReader.read(source))
+                DocumentFormat.ODT -> document(OdtReader.read(source))
+                DocumentFormat.PPTX -> document(PptxReader.read(source))
+                DocumentFormat.ODP -> document(OdpReader.read(source))
+                DocumentFormat.EPUB -> document(EpubReader.read(source))
+                DocumentFormat.RTF -> document(RtfReader.read(source))
+                DocumentFormat.XLSX -> spreadsheet(XlsxReader.read(source))
+                DocumentFormat.ODS -> spreadsheet(OdsReader.read(source))
+                DocumentFormat.CSV -> spreadsheet(CsvReader.read(source, ',', name))
+                DocumentFormat.TSV -> spreadsheet(CsvReader.read(source, '\t', name))
+            }
+        }.getOrElse { failure ->
+            SafeLog.w(TAG, "Document preview failed", failure)
+            PreviewContent.Failed(Res.string.preview_document_failed)
         }
-    }.getOrElse { failure ->
-        SafeLog.w(TAG, "Document preview failed", failure)
-        PreviewContent.Failed(Res.string.preview_document_failed)
     }
 
     private fun document(content: DocumentContent): PreviewContent =
@@ -263,31 +261,53 @@ class PreviewContentResolver(
         }.getOrElse { PreviewContent.Failed(Res.string.preview_archive_failed) }
     }
 
+    private data class CachedPreview(val file: File, val encrypted: Boolean)
+
+    private fun fromEncryptedCache(file: DriveFile, cached: File): PreviewContent = runCatching {
+        val key = wrappedKeyRepository.get(CryptoKeys.CACHE) ?: error("Cache key missing")
+        val bytes = java.io.ByteArrayOutputStream().also { output ->
+            cached.inputStream().buffered().use { streamCrypto.decryptStream(key, it, output) }
+        }.toByteArray()
+        when {
+            MimeTypes.isImage(file.mimeType) -> PreviewContent.Image(bytes)
+            DocumentFormat.of(file.name) != null -> {
+                val temp = File.createTempFile("doc-preview-", ".bin", storagePaths.cacheDir)
+                try { temp.writeBytes(bytes); readDocument(temp.absolutePath, file.name) } finally { temp.delete() }
+            }
+            MimeTypes.isText(file.mimeType) -> PreviewContent.PlainText(
+                String(bytes.copyOf(minOf(bytes.size, TEXT_LIMIT)), Charsets.UTF_8), bytes.size > TEXT_LIMIT
+            )
+            MimeTypes.isApk(file.mimeType, file.name) -> {
+                val temp = File.createTempFile("apk-preview-", ".apk", storagePaths.cacheDir)
+                try { temp.writeBytes(bytes); readApk(temp.absolutePath) } finally { temp.delete() }
+            }
+            else -> PreviewContent.Unsupported(Res.string.preview_no_preview_for_type)
+        }
+    }.getOrElse { PreviewContent.Failed(Res.string.preview_read_failed) }
+
     private suspend fun fetchToCache(
         file: DriveFile,
         onProgress: suspend (Long, Long) -> Unit
-    ): File? {
+    ): CachedPreview? {
         val previewDir = File(storagePaths.cacheDir, "previews").apply { mkdirs() }
         val version = file.remoteUniqueId ?: file.messageId?.toString()
         val prefix = "${file.id}-$version-"
-        val name = FileNameUtils.fitBytes(
+        val sealCache = file.isEncrypted
+        val suffix = if (sealCache) ".cache" else ""
+        // Keep the whole name inside the 255-byte limit, extension and cache suffix included.
+        val safeName = FileNameUtils.fitBytes(
             FileNameUtils.sanitize(file.name),
-            MAX_FILE_NAME_BYTES - prefix.encodeToByteArray().size
+            MAX_FILE_NAME_BYTES - prefix.encodeToByteArray().size - suffix.encodeToByteArray().size
         )
-        val target = File(previewDir, prefix + name)
+        val target = File(previewDir, prefix + safeName + suffix)
         if (target.exists() && target.length() > 0) {
             cacheDao.touch(target.absolutePath, System.currentTimeMillis())
-            return target
+            return CachedPreview(target, sealCache)
         }
         dropOlderPreviews(file.id, target)
 
-        val remoteFileId = file.remoteFileId
-        if (remoteFileId == null) {
-            SafeLog.w(TAG, "Preview fetch skipped for ${file.id}: no remote file")
-            return null
-        }
         var tdlibPath: String? = null
-        telegramClient.downloadDocument(remoteFileId)
+        telegramClient.downloadDocument(file.remoteFileId ?: return null)
             .collect { event ->
                 when (event) {
                     is TelegramDownloadEvent.Progress ->
@@ -298,34 +318,36 @@ class PreviewContentResolver(
             }
         val source = tdlibPath?.let(::File)?.takeIf { it.exists() }
         if (source == null) {
-            SafeLog.w(
-                TAG,
-                "Preview fetch for ${file.id} ended without a file, path=${tdlibPath != null}"
-            )
+            runCatching { telegramClient.deleteLocalCopy(file.remoteFileId ?: return@runCatching) }
             return null
         }
 
         val success = runCatching {
             if (file.isEncrypted) {
-                val key = wrappedKeyRepository.get(CryptoKeys.CONTENT)
+                val contentKey = wrappedKeyRepository.get(CryptoKeys.CONTENT)
                     ?: error("Encryption key missing")
+                val cacheKey = wrappedKeyRepository.getOrCreate(CryptoKeys.CACHE)
+                val plainBuffer = java.io.ByteArrayOutputStream()
                 source.inputStream().buffered().use { input ->
-                    target.outputStream().buffered().use { output ->
-                        streamCrypto.decryptStream(key, input, output)
+                    streamCrypto.decryptStream(contentKey, input, plainBuffer)
+                }
+                val plainBytes = plainBuffer.toByteArray()
+                runCatching { thumbnailStore.storeFromDecryptedBytes(file.id, plainBytes) }
+                java.io.ByteArrayInputStream(plainBytes).use { plainIn ->
+                    target.outputStream().buffered().use { out ->
+                        streamCrypto.encryptStream(cacheKey, plainIn, out)
                     }
                 }
             } else {
                 source.copyTo(target, overwrite = true)
             }
-        }.onFailure { failure ->
-            SafeLog.w(TAG, "Preview copy failed for ${file.id}, encrypted=${file.isEncrypted}", failure)
         }.isSuccess
 
+        runCatching { telegramClient.deleteLocalCopy(file.remoteFileId ?: return@runCatching) }
         if (!success) {
             target.delete()
             return null
         }
-        runCatching { telegramClient.deleteLocalCopy(file.remoteFileId ?: return@runCatching) }
         val now = System.currentTimeMillis()
         cacheDao.upsert(
             CacheEntryEntity(
@@ -333,12 +355,12 @@ class PreviewContentResolver(
                 fileId = file.id,
                 type = CacheEntryType.PREVIEW,
                 sizeBytes = target.length(),
-                encrypted = false,
+                encrypted = sealCache,
                 createdAt = now,
                 lastAccessAt = now
             )
         )
-        return target
+        return CachedPreview(target, sealCache)
     }
 
     private suspend fun dropOlderPreviews(fileId: String, current: File) {
@@ -352,8 +374,11 @@ class PreviewContentResolver(
 
     companion object {
         private const val TAG = "PreviewContent"
-        private const val MAX_FILE_NAME_BYTES = 255
         private const val AUTO_PREVIEW_LIMIT = 10L * 1024 * 1024
+        private const val MAX_FILE_NAME_BYTES = 255
+
+        /** PDFs open straight from the cloud up to this size; bigger ones ask first. */
+        private const val PDF_AUTO_OPEN_LIMIT = 100L * 1024 * 1024
         private const val TEXT_LIMIT = 256 * 1024
     }
 }

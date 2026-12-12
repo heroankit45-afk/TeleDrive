@@ -1,4 +1,5 @@
 import com.android.build.api.variant.FilterConfiguration
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -12,6 +13,8 @@ android {
         version = release(37)
     }
 
+    val onlyAbi = providers.gradleProperty("onlyAbi").orNull?.takeIf { it.isNotBlank() }
+
     defaultConfig {
         applicationId = "com.drdisagree.teledrive"
         minSdk = 26
@@ -20,41 +23,56 @@ android {
         versionName = libs.versions.appVersion.get()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    val splitAbis = providers.gradleProperty("splitAbis").orNull?.toBoolean() ?: true
-    val targetAbi = (providers.gradleProperty("abi").orNull
-        ?: providers.gradleProperty("android.injected.build.abi").orNull)
-        ?.substringBefore(',')
-        ?.takeIf { it.isNotBlank() }
-
-    splits {
-        abi {
-            isEnable = splitAbis || targetAbi != null
-            reset()
-            if (targetAbi != null) {
-                include(targetAbi)
-            } else {
-                include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+        if (onlyAbi == null) {
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
             }
-            isUniversalApk = splitAbis && targetAbi == null
         }
     }
 
-    val ciKeystore = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+    // Builds a single universal Android APK (arm64-v8a, armeabi-v7a, x86, x86_64) by default,
+    // or a single ABI when -PonlyAbi=... is passed.
+    splits {
+        abi {
+            isEnable = onlyAbi != null
+            reset()
+            if (onlyAbi != null) {
+                include(onlyAbi)
+            }
+            isUniversalApk = false
+        }
+    }
+
+    // This Android-only build ships the English resource set only.
+    androidResources {
+        localeFilters += listOf("en")
+    }
+
+    // Signing: KEYSTORE_* environment variables win when set; otherwise the personal key in
+    // personal-signing/ is used, so a plain `./gradlew :android:assembleRelease` gives an APK that
+    // installs as an update over every earlier personal build.
+    val envKeystore = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+    val personalSigning = file("personal-signing/signing.properties").takeIf { it.isFile }
+        ?.let { props -> Properties().apply { props.inputStream().use { load(it) } } }
+    val releaseKey = envKeystore != null || personalSigning != null
     signingConfigs {
         create("release") {
-            if (ciKeystore != null) {
-                storeFile = file(ciKeystore)
+            if (envKeystore != null) {
+                storeFile = file(envKeystore)
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
+            } else if (personalSigning != null) {
+                storeFile = file("personal-signing/" + personalSigning.getProperty("storeFile"))
+                storePassword = personalSigning.getProperty("storePassword")
+                keyAlias = personalSigning.getProperty("keyAlias")
+                keyPassword = personalSigning.getProperty("keyPassword")
             }
         }
     }
     buildTypes {
         debug {
-            if (ciKeystore != null) {
+            if (envKeystore != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
@@ -65,14 +83,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            if (ciKeystore != null) {
+            if (releaseKey) {
                 signingConfig = signingConfigs.getByName("release")
             }
-        }
-        create("review") {
-            initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
-            matchingFallbacks += listOf("release")
         }
     }
     compileOptions {
@@ -83,9 +96,25 @@ android {
         compose = true
         buildConfig = true
     }
+    // -PcompressNativeLibs stores the native libraries (mostly TDLib) compressed inside the APK.
+    // That roughly halves the download for a sideloaded APK; the system extracts them once on
+    // install. Store and CI builds keep the default page-aligned, uncompressed layout.
+    val compressNativeLibs = providers.gradleProperty("compressNativeLibs").isPresent
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            useLegacyPackaging = compressNativeLibs
+        }
+        resources {
+            excludes += listOf(
+                "META-INF/*.version",
+                "META-INF/androidx/**",
+                "META-INF/*.kotlin_module",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/DEPENDENCIES",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json"
+            )
         }
     }
 }
@@ -162,6 +191,8 @@ dependencies {
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.exifinterface)
     implementation(libs.zip4j)
+    // PDFium opens password-protected documents in memory without writing decrypted PDFs.
+    implementation("io.legere:pdfiumandroid:2.0.3")
     implementation(libs.zxing.core)
     implementation(libs.tdlib)
 

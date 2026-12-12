@@ -50,7 +50,9 @@ class SearchViewModel(
     private val query = MutableStateFlow("")
     private val filters = MutableStateFlow(
         SearchFilters(
-            category = savedStateHandle.toRoute<Route.Search>().category
+            // Opened from a storage category; absent when Search is opened from the top bar.
+            category = runCatching { savedStateHandle.toRoute<Route.Search>().category }
+                .getOrNull()
                 ?.let { name -> FileCategory.entries.firstOrNull { it.name == name } }
         )
     )

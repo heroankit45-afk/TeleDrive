@@ -20,6 +20,7 @@ interface DownloadWriter {
 
     fun freeBytes(folderPath: String?): Long?
 
+    /** Returns a byte-identical existing copy, if the platform can safely locate one. */
     fun findCopy(
         fileName: String,
         folderPath: String?,

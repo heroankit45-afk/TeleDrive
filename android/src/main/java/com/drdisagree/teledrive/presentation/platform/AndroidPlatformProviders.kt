@@ -18,9 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
-import com.drdisagree.teledrive.BuildConfig
-import com.drdisagree.teledrive.R
 import com.drdisagree.teledrive.core.files.DocumentTreePaths
 import com.drdisagree.teledrive.core.files.StandardBackupFolder
 import com.drdisagree.teledrive.core.permissions.manifestPermission
@@ -200,20 +197,11 @@ fun ProvidePlatformActions(content: @Composable () -> Unit) {
     val standardFolders = remember {
         StandardBackupFolder.entries.map { StandardFolderOption(it.labelRes, it.path) }
     }
-    val appIcon: @Composable (Modifier) -> Unit = { modifier ->
-        AsyncImage(
-            model = R.mipmap.ic_launcher,
-            contentDescription = null,
-            modifier = modifier
-        )
-    }
-
     val externalStorageRoot = remember {
         Environment.getExternalStorageDirectory().absolutePath
     }
 
     CompositionLocalProvider(
-        LocalAppIcon provides appIcon,
         LocalStandardFolders provides standardFolders,
         LocalUrlOpener provides urlOpener,
         LocalTelegramLinkOpener provides telegramLinkOpener,
@@ -226,7 +214,6 @@ fun ProvidePlatformActions(content: @Composable () -> Unit) {
         LocalPermissionRequester provides permissionRequester,
         LocalSystemScreens provides systemScreens,
         LocalDeviceOwnerGate provides deviceOwnerGate,
-        LocalAppVersion provides BuildConfig.VERSION_NAME,
         LocalPlatformScreens provides AndroidPlatformScreens,
         LocalPlatformCapabilities provides capabilities,
         LocalLauncherIconOptions provides AndroidLauncherIconOptions.takeUnless { capabilities.usesRemoteControl }
