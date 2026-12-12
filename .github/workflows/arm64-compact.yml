@@ -1,8 +1,6 @@
 name: Compact ARM64 APK
 
 on:
-  push:
-    branches: ["arena/5fdd45c6-teledrive"]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +8,7 @@ permissions:
 
 jobs:
   android:
-    name: Test and build arm64-v8a release
+    name: Test and build arm64-v8a review APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,49 +49,19 @@ jobs:
       - name: Build FFmpeg audio decoder
         uses: ./.github/actions/build-ffmpeg-decoder
 
-      - name: Decode signing keystore
-        env:
-          KEYSTORE: ${{ secrets.KEYSTORE }}
-        run: echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/teledrive-keystore.jks"
-
-      - name: Assemble signed arm64-v8a release APK
-        env:
-          KEYSTORE_FILE: ${{ runner.temp }}/teledrive-keystore.jks
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Assemble compact arm64-v8a review APK
         shell: bash
-        run: |
-          set +e
-          ./gradlew :android:assembleRelease -PwithFfmpegDecoder -Pabi=arm64-v8a --no-daemon --stacktrace > "$RUNNER_TEMP/gradle-build.log" 2>&1
-          result=$?
-          if [ "$result" -ne 0 ]; then
-            echo "Gradle release build failed; condensed diagnostics follow."
-            python3 - "$RUNNER_TEMP/gradle-build.log" <<'PY'
-          import os, re, sys
-          lines = open(sys.argv[1], errors="replace").read().splitlines()
-          selected = [line.strip() for line in lines if re.search(
-              r"FAILURE:|What went wrong:|Execution failed for task|Caused by:|^> Task|^> |^e: |error:|Could not resolve|could not resolve", line
-          )]
-          if not selected:
-              selected = lines[-80:]
-          excerpt = "\n".join(selected[-50:])
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              summary.write("```text\n" + excerpt + "\n```\n")
-          escaped = excerpt.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print(f"::error::{escaped}")
-          PY
-          fi
-          exit "$result"
+        run: ./gradlew :android:assembleReview -PwithFfmpegDecoder -Pabi=arm64-v8a --no-daemon
+
 
       - name: Verify APK ABI and signature
         shell: bash
         run: |
           set -euo pipefail
           version=$(grep -oP '^appVersion = "\K[^"]+' gradle/libs.versions.toml)
-          apk=$(find android/build/outputs/apk/release -name "*-${version}-arm64-v8a-release.apk" -print -quit)
+          apk=$(find android/build/outputs/apk/review -name "*-${version}-arm64-v8a-review.apk" -print -quit)
           if [ -z "$apk" ]; then
-            echo "No arm64-v8a release APK was produced"
+            echo "No arm64-v8a review APK was produced"
             find android/build/outputs/apk -type f -maxdepth 4 || true
             exit 1
           fi
@@ -111,7 +79,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: teledrive-arm64-v8a-release
-          path: android/build/outputs/apk/release/*-arm64-v8a-release.apk
+          name: teledrive-arm64-v8a-review
+          path: android/build/outputs/apk/review/*-arm64-v8a-review.apk
           if-no-files-found: error
           retention-days: 14
