@@ -3,6 +3,7 @@ package com.drdisagree.teledrive.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.drdisagree.teledrive.core.common.AppResult
+import com.drdisagree.teledrive.core.common.SafeLog
 import com.drdisagree.teledrive.core.security.AppLockManager
 import com.drdisagree.teledrive.core.telegram.TelegramAuthState
 import com.drdisagree.teledrive.core.transfer.DamagedUploads
@@ -190,17 +191,24 @@ class AppViewModel(
 
     fun resetSession() {
         viewModelScope.launch {
-            withContext(NonCancellable) {
-                telegramAuthRepository.logout()
-                localDataWiper.wipe()
-                settingsRepository.clearTelegramCredentials()
-                settingsRepository.update {
-                    it.copy(
-                        onboardingComplete = false,
-                        storageChatId = null,
-                        backupFolders = emptySet()
-                    )
+            try {
+                withContext(NonCancellable) {
+                    telegramAuthRepository.logout()
+                    localDataWiper.wipe()
+                    settingsRepository.clearTelegramCredentials()
+                    settingsRepository.update {
+                        it.copy(
+                            onboardingComplete = false,
+                            storageChatId = null,
+                            backupFolders = emptySet()
+                        )
+                    }
                 }
+            } catch (failure: Exception) {
+                // Do not permit a fresh account to inherit keys if local cleanup did not finish.
+                SafeLog.e(TAG, "Could not safely reset the Telegram session", failure)
+                _sessionBroken.value = true
+                return@launch
             }
             _sessionBroken.value = false
             _sessionRevoked.value = false
@@ -216,6 +224,7 @@ class AppViewModel(
     fun unlock() = appLockManager.unlock()
 
     private companion object {
+        const val TAG = "AppViewModel"
         const val UPDATE_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
     }
 }

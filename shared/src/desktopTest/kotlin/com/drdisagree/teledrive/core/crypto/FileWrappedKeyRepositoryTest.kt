@@ -38,6 +38,22 @@ class FileWrappedKeyRepositoryTest {
     }
 
     @Test
+    fun `delete removes the wrapped key and invalidates the cached copy`() {
+        val repository = FileWrappedKeyRepository(paths, cipher)
+        val before = repository.getOrCreate(CryptoKeys.CONTENT)
+        val file = keyFile(CryptoKeys.CONTENT)
+        assertTrue(file.exists())
+
+        repository.delete(CryptoKeys.CONTENT)
+
+        assertFalse(file.exists())
+        assertNull(repository.get(CryptoKeys.CONTENT))
+        val replacement = repository.getOrCreate(CryptoKeys.CONTENT)
+        assertFalse(before.contentEquals(replacement))
+        assertTrue(file.exists())
+    }
+
+    @Test
     fun `get does not resurrect a key deleted from under the cache`() {
         val repository = FileWrappedKeyRepository(paths, cipher)
         repository.getOrCreate(CryptoKeys.TDLIB_DATABASE)

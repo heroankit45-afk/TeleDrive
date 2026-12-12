@@ -161,6 +161,7 @@ class EncryptedUploadRoundTripTest {
             override fun get(name: String) = key
             override fun exists(name: String) = true
             override fun store(name: String, key: ByteArray) = Unit
+            override fun delete(name: String) = Unit
         }
         val codec = ManifestCodec(StreamCrypto(), keys)
         val telegram = object : TelegramClient by unused() {

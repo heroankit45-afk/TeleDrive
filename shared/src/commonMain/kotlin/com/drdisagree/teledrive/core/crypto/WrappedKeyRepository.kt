@@ -12,4 +12,7 @@ interface WrappedKeyRepository {
     fun exists(name: String): Boolean
 
     fun store(name: String, key: ByteArray)
+
+    /** Deletes a wrapped key and its in-memory copy. Throws if an existing key cannot be removed. */
+    fun delete(name: String)
 }

@@ -404,16 +404,26 @@ class SettingsViewModel(
         viewModelScope.launch {
             when (val result = telegramAuthRepository.logout()) {
                 is AppResult.Success -> {
-                    withContext(NonCancellable) {
-                        localDataWiper.wipe()
-                        settingsRepository.clearTelegramCredentials()
-                        settingsRepository.update {
-                            it.copy(
-                                onboardingComplete = false,
-                                storageChatId = null,
-                                backupFolders = emptySet()
-                            )
+                    try {
+                        withContext(NonCancellable) {
+                            localDataWiper.wipe()
+                            settingsRepository.clearTelegramCredentials()
+                            settingsRepository.update {
+                                it.copy(
+                                    onboardingComplete = false,
+                                    storageChatId = null,
+                                    backupFolders = emptySet()
+                                )
+                            }
                         }
+                    } catch (_: Exception) {
+                        _messages.tryEmit(
+                            UiText.Plain(
+                                "Could not safely clear this account's local encryption keys. " +
+                                        "Retry logout before signing into another account."
+                            )
+                        )
+                        return@launch
                     }
                     onLoggedOut()
                 }

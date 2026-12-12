@@ -81,6 +81,16 @@ class FileWrappedKeyRepository(
         cache[name] = key
     }
 
+    @Synchronized
+    override fun delete(name: String) {
+        val file = keyFile(name)
+        if (file.exists() && !file.delete()) {
+            throw IllegalStateException("Could not delete wrapped key $name")
+        }
+        cache.remove(name)?.fill(0)
+        recreated.remove(name)
+    }
+
     private fun keyFile(name: String): File =
         File(File(storagePaths.filesDir, "keys"), "$name.bin")
 

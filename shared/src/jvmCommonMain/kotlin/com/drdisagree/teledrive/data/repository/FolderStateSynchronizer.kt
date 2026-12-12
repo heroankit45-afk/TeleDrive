@@ -78,6 +78,7 @@ class FolderStateSynchronizer(
             if (prefs.encryptFiles && prefs.keyBackupCreated) seal(payload) else payload
         )
         try {
+            var uploaded = false
             telegramClient.uploadDocument(
                 chatId = chatId,
                 localPath = staging.absolutePath,
@@ -85,8 +86,11 @@ class FolderStateSynchronizer(
                 mimeType = "application/json",
                 caption = RemoteFolderState.MARKER
             ).collect { event ->
-                if (event is TelegramUploadEvent.Completed) Unit
+                if (event is TelegramUploadEvent.Completed) uploaded = true
             }
+            check(uploaded) { "Folder-state upload ended without a completed document" }
+            // Preserve the previous state unless Telegram confirms the replacement exists. If
+            // deletion fails, retaining both copies is safer than losing the only valid state.
             if (existing.isNotEmpty()) {
                 telegramClient.deleteMessages(chatId, existing.map { it.messageId })
             }

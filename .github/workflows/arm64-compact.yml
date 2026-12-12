@@ -1,0 +1,74 @@
+name: Compact ARM64 APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Test and build arm64-v8a release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests
+        run: >-
+          ./gradlew :android:testDebugUnitTest :shared:desktopTest :ui:desktopTest :desktop:test
+          --no-daemon
+
+      - name: Build FFmpeg audio decoder
+        uses: ./.github/actions/build-ffmpeg-decoder
+
+      - name: Decode signing keystore
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+        run: echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/teledrive-keystore.jks"
+
+      - name: Assemble signed arm64-v8a release APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/teledrive-keystore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :android:assembleRelease -PwithFfmpegDecoder -Pabi=arm64-v8a --no-daemon
+
+      - name: Verify APK ABI and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(grep -oP '^appVersion = "\K[^"]+' gradle/libs.versions.toml)
+          apk=$(find android/build/outputs/apk/release -name "*-${version}-arm64-v8a-release.apk" -print -quit)
+          if [ -z "$apk" ]; then
+            echo "No arm64-v8a release APK was produced"
+            find android/build/outputs/apk -type f -maxdepth 4 || true
+            exit 1
+          fi
+          entries=$(unzip -Z1 "$apk")
+          echo "$entries" | grep -q '^lib/arm64-v8a/'
+          if echo "$entries" | grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/'; then
+            echo "APK contains a non-arm64 native library"
+            exit 1
+          fi
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          test -n "$signer"
+          "$signer" verify --verbose "$apk"
+          sha256sum "$apk"
+          du -h "$apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teledrive-arm64-v8a-release
+          path: android/build/outputs/apk/release/*-arm64-v8a-release.apk
+          if-no-files-found: error
+          retention-days: 14

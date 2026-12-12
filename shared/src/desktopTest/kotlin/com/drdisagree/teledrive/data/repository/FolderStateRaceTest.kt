@@ -44,6 +44,22 @@ class FolderStateRaceTest {
     }
 
     @Test
+    fun `an incomplete replacement upload never deletes the previous state`() = runBlocking {
+        val oldMessageId = 1_000_000L
+        telegram.publishRawFolderState(state("a", "Trips"), messageId = oldMessageId)
+        folders.upsert(folder("b", "Work"))
+        telegram.completeFolderStateUploads = false
+
+        val result = runCatching { harness.folderState.push() }
+
+        assertTrue("publish must report an upload with no Completed event", result.isFailure)
+        assertFalse(
+            "the previous remote folder-state message must be preserved",
+            telegram.deletedMessages.contains(oldMessageId)
+        )
+    }
+
+    @Test
     fun `a copy far older than the newest is left alone`() = runBlocking {
         telegram.publishRawFolderState(state("a", "Trips"), messageId = 1_000_000)
         telegram.addOlderFolderState(state("old", "Gone"), messageId = 10, dateSeconds = -1_000)

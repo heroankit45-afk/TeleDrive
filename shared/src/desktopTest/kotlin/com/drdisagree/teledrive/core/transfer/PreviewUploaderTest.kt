@@ -1,6 +1,7 @@
 package com.drdisagree.teledrive.core.transfer
 
 import com.drdisagree.teledrive.core.crypto.StreamCrypto
+import com.drdisagree.teledrive.core.media.ThumbnailStore
 import com.drdisagree.teledrive.data.local.entity.FileEntity
 import com.drdisagree.teledrive.data.repository.FileManifestPublisher
 import com.drdisagree.teledrive.data.repository.SyncHarness
@@ -57,6 +58,21 @@ class PreviewUploaderTest {
     }
 
     @Test
+    fun `thumbnail memory failure is treated as optional preview`() = runBlocking {
+        insert("f1", "large.jpg", "image/jpeg", icon = null)
+        val entity = database.fileDao().byId("f1")!!
+        val failingStore = object : ThumbnailStore by unused() {
+            override suspend fun uploadThumbnailFile(fileId: String): File? {
+                throw OutOfMemoryError("simulated bitmap allocation failure")
+            }
+        }
+
+        val result = uploader(failingStore).prepare(entity, contentChanged = false)
+
+        assertNull(result)
+    }
+
+    @Test
     fun `plain non apk files get no separate icon`() = runBlocking {
         insert("f1", "a.pdf", "application/pdf", icon = null)
 
@@ -66,11 +82,11 @@ class PreviewUploaderTest {
         assertTrue(telegram.uploads.isEmpty())
     }
 
-    private fun uploader() = PreviewUploader(
+    private fun uploader(thumbnailStore: ThumbnailStore = unused()) = PreviewUploader(
         telegramClient = telegram,
         wrappedKeyRepository = unused(),
         streamCrypto = StreamCrypto(),
-        thumbnailStore = unused(),
+        thumbnailStore = thumbnailStore,
         storagePaths = harness.storagePaths,
         fileDao = database.fileDao(),
         thumbnailDao = database.thumbnailDao(),
