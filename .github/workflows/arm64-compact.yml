@@ -28,7 +28,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          unzip -q kumkum-input/Kumkum-Patched-Source-1.9.1.zip -d "$RUNNER_TEMP/kumkum-src"
+          unzip -q Kumkum-Patched-Source-1.9.1.zip -d "$RUNNER_TEMP/kumkum-src"
           test -f "$RUNNER_TEMP/kumkum-src/Kumkum/gradlew"
           cp -a "$RUNNER_TEMP/kumkum-src/Kumkum/." "$GITHUB_WORKSPACE/"
           chmod +x ./gradlew
