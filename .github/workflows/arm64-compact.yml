@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android:
@@ -83,3 +83,19 @@ jobs:
           path: android/build/outputs/apk/review/*-arm64-v8a-review.apk
           if-no-files-found: error
           retention-days: 14
+
+      # Temporary bridge for environments that cannot fetch GitHub Actions artifacts.
+      # The generated APK is removed from the branch after it has been copied to Dropbox.
+      - name: Publish APK temporarily for Dropbox transfer
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^appVersion = "\(.*\)"/\1/p' gradle/libs.versions.toml)
+          apk=$(find android/build/outputs/apk/review -name "*-${version}-arm64-v8a-review.apk" -print -quit)
+          mkdir -p apk
+          cp "$apk" "apk/TeleDrive-${version}-arm64-v8a-review.apk"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898237+github-actions[bot]@users.noreply.github.com"
+          git add "apk/TeleDrive-${version}-arm64-v8a-review.apk"
+          git commit -m "artifact: publish arm64 review APK for Dropbox transfer"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
